@@ -1,127 +1,180 @@
 <#
 .SYNOPSIS
-  One-command Bingery tunnel manager.
-
-  Starts (or stops) the cloudflared quick-tunnel that exposes local Ollama
-  (localhost:11434) to the Fly.io backend, and keeps the OLLAMA_BASE_URL
-  Fly secret in sync with the rotating *.trycloudflare.com URL.
-
-.PARAMETER Stop
-  Stops the running cloudflared process(es). Leaves Ollama and Fly alone.
-
-.PARAMETER Status
-  Reports what's running locally and what Fly secret name is set.
-
-.EXAMPLE
-  .\tunnel.ps1            # bring tunnel up + sync Fly secret (~45s)
-  .\tunnel.ps1 -Stop      # tear it down
-  .\tunnel.ps1 -Status    # report state
+  Connect the Fly.io taste guide to this PC's Ollama chat model.
+  Start with .\tunnel.ps1, inspect with -Status, and stop with -Stop.
 #>
 [CmdletBinding(DefaultParameterSetName='Up')]
 param(
-  [Parameter(ParameterSetName='Stop')]   [switch] $Stop,
-  [Parameter(ParameterSetName='Status')] [switch] $Status
+  [Parameter(ParameterSetName='Stop')] [switch] $Stop,
+  [Parameter(ParameterSetName='Status')] [switch] $Status,
+  [Parameter(ParameterSetName='Status')] [switch] $PassThru
 )
 
 $ErrorActionPreference = 'Stop'
-
+$App = 'bingery'
 $CloudflaredExe = Join-Path $HOME '.cloudflared\cloudflared.exe'
-$FlyctlExe      = Join-Path $HOME '.fly\bin\flyctl.exe'
-$App            = 'bingery'
-$Log            = Join-Path $env:TEMP 'cloudflared-bingery.log'
+$FlyctlExe = Join-Path $HOME '.fly\bin\flyctl.exe'
+$RelayScript = Join-Path $PSScriptRoot 'bingery_ollama_relay.py'
+$RelayUrl = 'http://127.0.0.1:11435'
+$StateDir = Join-Path $env:LOCALAPPDATA 'Bingery\tunnel'
+$StatePath = Join-Path $StateDir 'state.json'
+$Log = Join-Path $StateDir 'cloudflared.log'
 
-function Get-CloudflaredProcs {
-  Get-Process cloudflared -ErrorAction SilentlyContinue
-}
-
-function Stop-Cloudflared {
-  $procs = Get-CloudflaredProcs
-  if (-not $procs) { Write-Host "cloudflared: not running"; return }
-  foreach ($p in $procs) {
-    Write-Host "Stopping cloudflared PID $($p.Id)"
-    Stop-Process -Id $p.Id -Force
+function Get-TunnelState {
+  if (Test-Path -LiteralPath $StatePath) {
+    Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
   }
-  Start-Sleep -Seconds 1
-  if (Get-CloudflaredProcs) { throw "cloudflared is still running after Stop-Process" }
-  Write-Host "cloudflared: stopped"
 }
 
-function Test-OllamaUp {
+function Save-TunnelState($State) {
+  $tempPath = $StatePath + '.new'
+  $State | ConvertTo-Json | Set-Content -LiteralPath $tempPath -Encoding UTF8
+  if (Test-Path -LiteralPath $StatePath) {
+    [IO.File]::Replace($tempPath, $StatePath, ($StatePath + '.old'))
+  } else {
+    [IO.File]::Move($tempPath, $StatePath)
+  }
+}
+
+function Get-ProcessRecord($Process) {
+  @{ Id = $Process.Id; Name = $Process.ProcessName; Started = $Process.StartTime.ToUniversalTime().Ticks.ToString() }
+}
+
+function Get-OwnedProcess($Record) {
+  if (!$Record) { return }
+  $p = Get-Process -Id $Record.Id -ErrorAction SilentlyContinue
+  if ($p -and $p.ProcessName -eq $Record.Name -and $p.StartTime.ToUniversalTime().Ticks.ToString() -eq $Record.Started) { $p }
+}
+
+function Stop-OwnedProcesses($State) {
+  foreach ($record in @($State.Edge, $State.Relay)) {
+    $p = Get-OwnedProcess $record
+    if ($p) {
+      $p.Kill()
+      [void]$p.WaitForExit(5000)
+    }
+  }
+}
+
+function Test-Ollama {
   try {
-    $r = Invoke-WebRequest -Uri 'http://127.0.0.1:11434/api/tags' -UseBasicParsing -TimeoutSec 5
-    return ($r.StatusCode -eq 200)
+    return (Invoke-WebRequest -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2 -UseBasicParsing).StatusCode -eq 200
   } catch { return $false }
 }
 
+function Test-AuthenticationGate([string]$Url) {
+  try {
+    $null = Invoke-WebRequest "$Url/api/chat" -Method Post -Body '{}' -ContentType 'application/json' -MaximumRedirection 0 -TimeoutSec 4 -UseBasicParsing
+  } catch {
+    return [int]$_.Exception.Response.StatusCode -eq 401
+  }
+  return $false
+}
+
 if ($Status) {
-  Write-Host "--- Local ---"
-  $procs = Get-CloudflaredProcs
-  if ($procs) {
-    foreach ($p in $procs) { Write-Host "cloudflared PID $($p.Id), started $($p.StartTime)" }
-  } else { Write-Host "cloudflared: not running" }
-  if (Test-OllamaUp) { Write-Host "ollama:      up on 11434" }
-  else                { Write-Host "ollama:      NOT RESPONDING on 11434" }
-  Write-Host ""
-  Write-Host "--- Fly secret ---"
-  # flyctl writes a benign "Metrics token unavailable" warning to stderr on
-  # every call; under this script's EAP=Stop that surfaces as a terminating
-  # NativeCommandError and aborts -Status before the secret prints. Relax EAP
-  # locally and fold stderr into the captured text so the warning is inert.
-  $prevEAP = $ErrorActionPreference
-  $ErrorActionPreference = 'SilentlyContinue'
-  $list = (& $FlyctlExe secrets list -a $App 2>&1 | Out-String) -split '\r?\n'
-  $ErrorActionPreference = $prevEAP
-  $line = $list | Select-String 'OLLAMA_BASE_URL'
-  if ($line) { Write-Host $line.ToString().Trim() }
-  else        { Write-Host "OLLAMA_BASE_URL: unset on Fly app '$App'" }
+  $state = Get-TunnelState
+  $edge = Get-OwnedProcess $state.Edge
+  $relay = Get-OwnedProcess $state.Relay
+  $view = [pscustomobject]@{
+    Running = [bool]($edge -and $relay -and $state.Ready)
+    HasProcesses = [bool]($edge -or $relay)
+    Pid = $edge.Id
+    Url = $state.Url
+    OllamaUp = Test-Ollama
+  }
+  if ($PassThru) { return $view }
+  $view | Format-List
   return
 }
 
-if ($Stop) { Stop-Cloudflared; return }
-
-# --- Up flow ---
-
-if (-not (Test-Path $CloudflaredExe)) {
-  throw "cloudflared not found at $CloudflaredExe. Reinstall, then retry."
-}
-if (-not (Test-Path $FlyctlExe)) {
-  throw "flyctl not found at $FlyctlExe. Reinstall, then retry."
-}
-if (-not (Test-OllamaUp)) {
-  throw "Ollama isn't responding on http://127.0.0.1:11434. Start Ollama first, then retry."
-}
-
-if (Get-CloudflaredProcs) {
-  Write-Host "An existing cloudflared is running -- stopping it first so URLs don't collide."
-  Stop-Cloudflared
-}
-
-Write-Host "Starting cloudflared quick-tunnel..."
-Remove-Item $Log -ErrorAction SilentlyContinue
-$null = Start-Process -FilePath $CloudflaredExe `
-  -ArgumentList @('tunnel','--url','http://localhost:11434') `
-  -RedirectStandardError $Log `
-  -WindowStyle Hidden -PassThru
-
-$pattern = 'https://[\w-]+\.trycloudflare\.com'
-$url = $null
-for ($i = 0; $i -lt 30; $i++) {
-  Start-Sleep -Seconds 1
-  if (Test-Path $Log) {
-    $m = Select-String -Path $Log -Pattern $pattern -ErrorAction SilentlyContinue |
-         Select-Object -First 1
-    if ($m) { $url = $m.Matches.Value; break }
+$mutex = New-Object Threading.Mutex($false, 'Local\BingeryTasteGuideTunnel')
+$hasLock = $false
+try {
+  try { $hasLock = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $hasLock = $true }
+  if (!$hasLock) { throw 'Another Bingery tunnel operation is in progress.' }
+  $state = Get-TunnelState
+  if ($Stop) {
+    Stop-OwnedProcesses $state
+    if (Test-Path -LiteralPath $StatePath) { Remove-Item -LiteralPath $StatePath }
+    Write-Host 'Bingery tunnel stopped.'
+    return
   }
+  if ($state.Ready -and (Get-OwnedProcess $state.Edge) -and (Get-OwnedProcess $state.Relay) -and (Test-AuthenticationGate $state.Url)) {
+    Write-Host 'Bingery tunnel is already running.'
+    return
+  }
+  if (!(Test-Ollama)) { throw 'Start Ollama before starting the Bingery tunnel.' }
+  foreach ($file in @($CloudflaredExe, $FlyctlExe, $RelayScript)) {
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing required file: $file" }
+  }
+  $pythonExe = (& python -c 'import sys;print(sys.executable)').Trim()
+  if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $pythonExe -PathType Leaf)) { throw 'Python 3 is required.' }
+  $model = & $FlyctlExe ssh console --app $App -C 'printenv OLLAMA_MODEL'
+  if ($LASTEXITCODE -ne 0 -or @($model).Count -ne 1 -or $model.Trim() -notmatch '^[\w./:-]+$') {
+    throw 'Could not read the configured Ollama model from Fly.'
+  }
+  [void][IO.Directory]::CreateDirectory($StateDir)
+  Stop-OwnedProcesses $state
+  $state = @{ Edge = $null; Relay = $null; Url = $null; Ready = $false }
+  Save-TunnelState $state
+  if (Get-NetTCPConnection -LocalPort 11435 -State Listen -ErrorAction SilentlyContinue) {
+    throw 'Port 11435 is occupied. The process using it was left running.'
+  }
+  $bytes = New-Object byte[] 32
+  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+  $bearer = [BitConverter]::ToString($bytes).Replace('-', '')
+  $start = New-Object Diagnostics.ProcessStartInfo
+  $start.FileName = $pythonExe
+  $start.Arguments = '-u "' + $RelayScript + '"'
+  $start.UseShellExecute = $false
+  $start.CreateNoWindow = $true
+  $start.WindowStyle = 'Hidden'
+  $start.EnvironmentVariables['BINGERY_RELAY_TOKEN'] = $bearer
+  $start.EnvironmentVariables['OLLAMA_MODEL'] = $model.Trim()
+  $relay = [Diagnostics.Process]::Start($start)
+  $edge = $null
+  try {
+    $state.Relay = Get-ProcessRecord $relay
+    Save-TunnelState $state
+    for ($i = 0; $i -lt 15 -and !$relay.HasExited; $i++) {
+      if (Test-AuthenticationGate $RelayUrl) { break }
+      Start-Sleep -Milliseconds 300
+    }
+    if ($relay.HasExited -or !(Test-AuthenticationGate $RelayUrl)) { throw 'Authenticated chat relay did not start.' }
+    $edge = Start-Process -FilePath $CloudflaredExe -ArgumentList @('tunnel','--url',$RelayUrl) -WindowStyle Hidden -RedirectStandardError $Log -PassThru
+    $state.Edge = Get-ProcessRecord $edge
+    Save-TunnelState $state
+    for ($i = 0; $i -lt 60 -and !$edge.HasExited; $i++) {
+      $match = Select-String -LiteralPath $Log -Pattern 'https://[\w-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($match) { $state.Url = $match.Matches[0].Value }
+      if ($state.Url -and (Test-AuthenticationGate $state.Url)) { break }
+      Start-Sleep -Seconds 1
+    }
+    if ($edge.HasExited -or !$state.Url -or !(Test-AuthenticationGate $state.Url)) { throw "Public chat relay is unavailable. Check $Log." }
+    $headers = @{ Authorization = "Bearer $bearer" } | ConvertTo-Json -Compress
+    $settings = "OLLAMA_BASE_URL=$($state.Url)" + [Environment]::NewLine + "OLLAMA_EXTRA_HEADERS='$headers'"
+    Write-Host 'Connecting the production guide to the authenticated chat relay...'
+    # Fly reads secrets from stdin. Keep validation errors and credentials out of logs.
+    # Windows PowerShell 5 treats Fly's normal stderr progress as an exception
+    # when redirected under ErrorActionPreference=Stop. Use the CLI exit code.
+    $previousPreference = $ErrorActionPreference
+    try {
+      $ErrorActionPreference = 'Continue'
+      $settings | & $FlyctlExe secrets import --app $App *> $null
+    } finally {
+      $ErrorActionPreference = $previousPreference
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Fly could not apply the chat connection settings.' }
+    $state.Ready = $true
+    Save-TunnelState $state
+    Write-Host 'Bingery taste guide connected.'
+  } catch {
+    if ($edge -and !$edge.HasExited) { $edge.Kill() }
+    if (!$relay.HasExited) { $relay.Kill() }
+    throw
+  }
+} finally {
+  if ($hasLock) { $mutex.ReleaseMutex() }
+  $mutex.Dispose()
 }
-if (-not $url) {
-  throw "Timed out waiting for cloudflared to publish a URL. Check log: $Log"
-}
-Write-Host "Tunnel URL: $url"
-
-Write-Host "Updating Fly secret OLLAMA_BASE_URL (Fly machine will restart, ~30s)..."
-& $FlyctlExe secrets set "OLLAMA_BASE_URL=$url" -a $App | Out-Host
-if ($LASTEXITCODE -ne 0) { throw "flyctl secrets set failed (exit $LASTEXITCODE)" }
-
-Write-Host ""
-Write-Host "Done. Verify: open https://bingery.fly.dev/, log in, send a chat message."
-Write-Host "cloudflared is detached -- you can close this PowerShell window."

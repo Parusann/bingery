@@ -81,6 +81,8 @@ For frontend development, keep Flask running and use `npm --prefix frontend run 
 - **Release dates.** Crunchyroll and AnimeSchedule supply dub release data. When a series has evidence of an English dub, Bingery can use the median delay between that series' subtitled and dubbed episodes to estimate upcoming dub dates. The daily refresh audits the published schedule against independent sources. [Dub schedule](docs/runbooks/dub-schedule.md) · [Schedule audit](docs/runbooks/schedule-audit.md)
 - **Application and hosting.** React, TypeScript, and Vite build the browser app. Flask serves it alongside the JSON API. SQLAlchemy stores application data in SQLite, backed by a persistent volume on Fly.io. [Frontend settings](frontend/.env.example) · [Deployment guide](docs/DEPLOYMENT.md) · [Fly configuration](fly.toml)
 
+On the Windows PC hosting the production Guide, start Ollama and run `.\tunnel.ps1` while signed in to Fly. The launcher connects Fly to a local relay that accepts authenticated chat requests for Bingery's configured model. Use `.\tunnel.ps1 -Status` to check the connection or `.\tunnel.ps1 -Stop` to stop it. After a PC restart, run the launcher again. [Tunnel launcher](tunnel.ps1)
+
 ## Run the tests
 
 With the virtual environment active and dependencies installed, run these commands from the repository root.

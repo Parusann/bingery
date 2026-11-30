@@ -17,10 +17,6 @@ Add-Type -AssemblyName System.Drawing
 
 $ScriptDir      = $PSScriptRoot
 $TunnelScript   = Join-Path $ScriptDir 'tunnel.ps1'
-$CloudflaredExe = Join-Path $HOME '.cloudflared\cloudflared.exe'
-$FlyctlExe      = Join-Path $HOME '.fly\bin\flyctl.exe'
-$Log            = Join-Path $env:TEMP 'cloudflared-bingery.log'
-
 if (-not (Test-Path $TunnelScript)) {
   [System.Windows.Forms.MessageBox]::Show(
     "Can't find tunnel.ps1 next to this app.`n`nExpected at: $TunnelScript",
@@ -45,28 +41,8 @@ $ButtonBg  = [System.Drawing.Color]::FromArgb(40, 34, 52)
 
 # --- Helpers --------------------------------------------------------------
 
-function Test-OllamaUp {
-  try {
-    $r = Invoke-WebRequest -Uri 'http://127.0.0.1:11434/api/tags' `
-         -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
-    return ($r.StatusCode -eq 200)
-  } catch { return $false }
-}
-
 function Get-TunnelStatus {
-  $procs = @(Get-Process cloudflared -ErrorAction SilentlyContinue)
-  $url = ''
-  if ($procs -and (Test-Path $Log)) {
-    $m = Select-String -Path $Log -Pattern 'https://[\w-]+\.trycloudflare\.com' `
-         -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($m) { $url = $m.Matches.Value }
-  }
-  [PSCustomObject]@{
-    Running  = $procs.Count -gt 0
-    Pid      = if ($procs) { $procs[0].Id } else { $null }
-    Url      = $url
-    OllamaUp = (Test-OllamaUp)
-  }
+  & $TunnelScript -Status -PassThru
 }
 
 # --- Form ------------------------------------------------------------------
@@ -222,7 +198,7 @@ function Update-Ui {
   }
 
   $startButton.Enabled = (-not $jobBusy) -and (-not $s.Running) -and $s.OllamaUp
-  $stopButton.Enabled  = (-not $jobBusy) -and $s.Running
+  $stopButton.Enabled  = (-not $jobBusy) -and $s.HasProcesses
   $copyButton.Enabled  = -not [string]::IsNullOrWhiteSpace($urlBox.Text) `
                         -and $urlBox.Text -notlike '(*)'
 }
@@ -240,16 +216,15 @@ $startButton.Add_Click({
   } -ArgumentList $scriptPath
 })
 
-# Stop handler — direct kill, no script needed
+# Stop only the processes started by the Bingery launcher.
 $stopButton.Add_Click({
+  if ($script:CurrentJob) { return }
   $stopButton.Enabled = $false
-  Add-Log 'Stopping cloudflared ...'
-  $killed = 0
-  Get-Process cloudflared -ErrorAction SilentlyContinue | ForEach-Object {
-    try { Stop-Process -Id $_.Id -Force -ErrorAction Stop; $killed++ } catch {}
-  }
-  if ($killed -gt 0) { Add-Log "Stopped $killed cloudflared process(es)." }
-  else               { Add-Log 'cloudflared was not running.' }
+  Add-Log 'Stopping the Bingery tunnel...'
+  $script:CurrentJob = Start-Job -ScriptBlock {
+    param($p)
+    & $p -Stop 2>&1
+  } -ArgumentList $TunnelScript
 })
 
 # Copy handler
