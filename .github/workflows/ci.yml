@@ -42,7 +42,8 @@ jobs:
 
   frontend:
     name: Frontend and browser workflows
-    runs-on: ubuntu-latest
+    # Playwright 1.60 ships Chromium and system dependencies for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
