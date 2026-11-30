@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type {
   ChatAnimeRef,
+  ChatFeedback,
   ChatMessage,
   ChatRole,
 } from "@/types/models";
@@ -15,6 +16,8 @@ interface TurnExtra {
 interface Turn {
   role: ChatRole;
   content: string;
+  feedbackToken?: string;
+  feedback?: ChatFeedback;
   extra?: TurnExtra;
   failed?: boolean;
 }
@@ -54,6 +57,7 @@ export function useChat(seed: Turn[] = []) {
         {
           role: "assistant",
           content: res.response,
+          feedbackToken: res.feedback_token,
           extra: hasAnime || hasActions || hasSeed
             ? {
                 anime: hasAnime ? res.suggested_anime : undefined,
@@ -64,7 +68,9 @@ export function useChat(seed: Turn[] = []) {
         },
       ]);
     } catch (e) {
-      setTurns([...prior, { ...userTurn, failed: true }]);
+      setTurns((curr) => curr.map((turn) =>
+        turn === userTurn ? { ...turn, failed: true } : turn
+      ));
       if (
         e instanceof ApiError &&
         e.status === 503 &&
@@ -85,7 +91,22 @@ export function useChat(seed: Turn[] = []) {
     if (last?.failed) return requestReply(last.content, turns.slice(0, -1));
   }
 
-  return { turns, send, retry, loading, error, offline };
+  function setFeedback(token: string, feedback?: ChatFeedback) {
+    setTurns((curr) => curr.map((turn) =>
+      turn.feedbackToken === token ? { ...turn, feedback } : turn
+    ));
+  }
+
+  async function saveFeedback(token: string, value: ChatFeedback) {
+    setFeedback(token, await api.saveChatFeedback(token, value));
+  }
+
+  async function removeFeedback(token: string) {
+    await api.removeChatFeedback(token);
+    setFeedback(token, undefined);
+  }
+
+  return { turns, send, retry, saveFeedback, removeFeedback, loading, error, offline };
 }
 
 export type { Turn };

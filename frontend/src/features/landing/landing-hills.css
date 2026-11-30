@@ -1,0 +1,26 @@
+.landing-hills {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+  background: url("./artwork/landing-hills.webp") center / 100% 100% no-repeat;
+}
+.landing-hills:has(canvas[data-ready]) { background-image: none; }
+.landing-hills canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+.landing-hills canvas[data-ready] { visibility: visible; }
+@media (max-aspect-ratio: 1/1) {
+  .landing-hills { background-size: auto 100%; }
+}
+.landing-hills::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 45%, var(--landing-bg, #0b0811) 98%),
+    radial-gradient(ellipse 42% 45% at 50% 100%, rgb(244 182 144 / 18%), transparent 70%);
+}

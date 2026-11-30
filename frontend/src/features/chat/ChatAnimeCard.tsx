@@ -40,6 +40,7 @@ export function ChatAnimeCard({ anime }: { anime: ChatAnimeRef }) {
   return anime.id ? (
     <Link
       to={`/anime/${anime.id}`}
+      state={{ fromGuide: true }}
       className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
     >
       {inner}

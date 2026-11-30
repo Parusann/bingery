@@ -1,9 +1,10 @@
 import { useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
 import { useAnimeList } from "@/hooks/useAnimeList";
 import { LoadError } from "@/design/PageState";
 import { AnimeGrid } from "./AnimeGrid";
+import { GlassSelect } from "@/design/GlassSelect";
 import { FilterBar, SORTS } from "./FilterBar";
 import { SearchAutocomplete } from "./SearchAutocomplete";
 
@@ -11,15 +12,18 @@ export function DiscoverPage() {
   const [params, setParams] = useSearchParams();
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const search = params.get("q")?.trim() ?? "";
-  const genre = params.get("genre") ?? "";
-  const sort = SORTS.find((option) => option.key === params.get("sort")) ?? SORTS[0];
+  const genres = [...new Set(params.getAll("genre").map((name) => name.trim()).filter(Boolean))];
+  const fanGenres = [...new Set(params.getAll("fan_genre").map((name) => name.trim()).filter(Boolean))];
+  const count = genres.length + fanGenres.length;
+  const genreMode = count > 1 && params.get("gmode") === "all" ? "all" : "any";
+  const sort = SORTS.find((option) => option.value === params.get("sort")) ?? SORTS[0];
   const requestedPage = Number(params.get("page"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const { data, isLoading, isError, refetch, isFetching } = useAnimeList({
-    page, search, genre, sort: sort.key, order: sort.key === "title" ? "asc" : "desc",
+    page, search, genres, fanGenres, genreMode, sort: sort.value, order: sort.value === "title" ? "asc" : "desc",
   });
-  const filtered = Boolean(genre || search || sort.key !== SORTS[0].key);
-  const featureFirst = page === 1 && !search && !genre && sort.key === "api_score";
+  const filtered = Boolean(count || search || sort.value !== SORTS[0].value);
+  const featureFirst = page === 1 && !filtered;
   const beyondLastPage = Boolean(data && page > Math.max(1, data.pages));
 
   function update(key: string, value: string) {
@@ -34,13 +38,31 @@ export function DiscoverPage() {
     setParams({}, { preventScrollReset: true });
   }
 
+  function setGenres(nextGenres: string[], nextTags: string[]) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    next.delete("genre");
+    next.delete("fan_genre");
+    for (const name of nextGenres) next.append("genre", name);
+    for (const name of nextTags) next.append("fan_genre", name);
+    if (nextGenres.length + nextTags.length < 2) next.delete("gmode");
+    setParams(next, { preventScrollReset: true });
+  }
+
+  function toggleGenre(key: "genre" | "fan_genre", name: string) {
+    const selection = key === "genre" ? genres : fanGenres;
+    const next = selection.includes(name) ? selection.filter((item) => item !== name) : [...selection, name];
+    if (key === "genre") setGenres(next, fanGenres);
+    else setGenres(genres, next);
+  }
+
   function changePage(next: number) {
     update("page", next === 1 ? "" : String(next));
     resultsHeading.current?.focus({ preventScroll: true });
     resultsHeading.current?.scrollIntoView?.({ block: "start" });
   }
 
-  const heading = search ? `Results for “${search}”` : genre || "Browse titles";
+  const heading = search ? `Results for “${search}”` : count === 1 ? genres[0] || fanGenres[0] : count ? "Matching titles" : "Browse titles";
 
   return (
     <div className="catalog">
@@ -48,6 +70,9 @@ export function DiscoverPage() {
         <h1>Discover</h1>
         <SearchAutocomplete value={search} onSubmit={(query) => update("q", query)} />
       </header>
+      <FilterBar genres={genres} fanGenres={fanGenres} mode={genreMode} onGenre={toggleGenre}
+        onMode={(value) => update("gmode", value === "all" ? "all" : "")}
+        onClear={() => setGenres([], [])} />
       <section aria-labelledby="catalog-results">
         <div className="catalog-toolbar">
           <div className="catalog-summary">
@@ -58,17 +83,19 @@ export function DiscoverPage() {
               </span>
             )}
           </div>
-          <FilterBar genre={genre} sort={sort.key}
-            onGenre={(next) => update("genre", next)}
-            onSort={(next) => update("sort", next === SORTS[0].key ? "" : next)}
-            onReset={filtered ? resetFilters : undefined}
-          />
+          <div className="catalog-results-tools">
+            {filtered && <button type="button" className="catalog-reset" onClick={resetFilters}>
+              <RotateCcw size={14} aria-hidden /> Reset
+            </button>}
+            <GlassSelect label="Sort by" value={sort.value} options={SORTS}
+              onChange={(next) => update("sort", next === SORTS[0].value ? "" : next)} />
+          </div>
         </div>
         {isError && !data ? (
           <LoadError title="The catalog couldn’t load." retry={() => refetch()} />
         ) : (
           <AnimeGrid anime={data?.anime ?? []} loading={isLoading} featureFirst={featureFirst}
-            scoreSource={sort.key === "community_score" ? "community_score" : "api_score"}
+            scoreSource={sort.value === "community_score" ? "community_score" : "api_score"}
             empty={
               <>
                 <h3>{beyondLastPage ? "This page is empty." : filtered ? "No matching titles." : "The catalog is empty."}</h3>

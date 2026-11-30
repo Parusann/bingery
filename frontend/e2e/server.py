@@ -30,6 +30,7 @@ def main():
         with patch("dotenv.load_dotenv", return_value=False):
             from app import app
         from models import Anime, Waitlist, db
+        from utils.ai_provider import AIResponse
 
         # A split-deployment build might point at a remote API. Keep every
         # browser request that can change account data inside this fixture.
@@ -55,7 +56,15 @@ def main():
         logger.setLevel(logging.INFO)
         logger.addHandler(handler)
         try:
-            app.run(host="127.0.0.1", port=int(os.environ["BINGERY_E2E_PORT"]), use_reloader=False)
+            # Exercise the real chat and feedback endpoints without calling a paid model.
+            with patch("routes.chatbot.get_provider") as get_provider:
+                provider = get_provider.return_value
+                provider.model = "browser-test-guide"
+                provider.chat.return_value = AIResponse(
+                    text="Try **Spirited Away** for its hand-drawn spirit world and quiet moments.",
+                    stop_reason="end_turn",
+                )
+                app.run(host="127.0.0.1", port=int(os.environ["BINGERY_E2E_PORT"]), use_reloader=False)
         finally:
             logger.removeHandler(handler)
             handler.close()

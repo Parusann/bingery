@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Link } from "react-router-dom";
 import { Button } from "@/design/Button";
 import { GlassCard } from "@/design/GlassCard";
 import { cn } from "@/lib/cn";
@@ -8,6 +9,7 @@ import { useAuth } from "@/stores/auth";
 import { useChat } from "@/hooks/useChat";
 import type { Turn } from "@/hooks/useChat";
 import { ChatAnimeCard } from "./ChatAnimeCard";
+import { ResponseFeedback } from "./ResponseFeedback";
 
 const SEED: Turn[] = [
   {
@@ -23,7 +25,7 @@ export function ChatPage() {
 }
 
 function GuideConversation() {
-  const { turns, send, retry, loading, error, offline } = useChat(SEED);
+  const { turns, send, retry, saveFeedback, removeFeedback, loading, error, offline } = useChat(SEED);
   const [input, setInput] = useState("");
   const scroller = useRef<HTMLDivElement | null>(null);
 
@@ -64,6 +66,7 @@ function GuideConversation() {
         >
           <AnimatePresence initial={false}>
             {turns.map((t, i) => {
+              const feedbackToken = t.feedbackToken;
               const isLatestAssistant =
                 t.role === "assistant" && i === turns.length - 1 && !loading;
               return (
@@ -111,19 +114,15 @@ function GuideConversation() {
                       </div>
                     ) : null}
                     {t.role === "assistant" && t.extra?.seed ? (
-                      <motion.div
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={transitions.ease}
-                        className="w-full"
-                      >
-                        <div className="font-mono text-micro uppercase text-amber mb-1.5">
-                          Similar to
-                        </div>
-                        <div className="sm:max-w-[calc(50%-0.3125rem)] rounded-lg shadow-glow-amber">
-                          <ChatAnimeCard anime={t.extra.seed} />
-                        </div>
-                      </motion.div>
+                      <p className="text-xs text-text-muted">
+                        Based on{" "}
+                        {t.extra.seed.id ? (
+                          <Link to={`/anime/${t.extra.seed.id}`} state={{ fromGuide: true }}
+                            className="rounded-sm text-amber underline decoration-amber/40 underline-offset-4 hover:text-amber-hi">
+                            {t.extra.seed.title}
+                          </Link>
+                        ) : t.extra.seed.title}
+                      </p>
                     ) : null}
                     {t.role === "assistant" && t.extra?.anime?.length ? (
                       <div className="grid sm:grid-cols-2 gap-2.5 w-full">
@@ -139,6 +138,13 @@ function GuideConversation() {
                         ))}
                       </div>
                     ) : null}
+                    {feedbackToken && (
+                      <ResponseFeedback
+                        feedback={t.feedback}
+                        onSave={(value) => saveFeedback(feedbackToken, value)}
+                        onRemove={() => removeFeedback(feedbackToken)}
+                      />
+                    )}
                   </div>
                 </motion.div>
               );

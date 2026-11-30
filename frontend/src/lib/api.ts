@@ -15,7 +15,7 @@ import type {
   WatchStatusResponse,
   WatchlistResponse,
 } from "@/types/api";
-import type { ChatResponse } from "@/types/models";
+import type { ChatFeedback, ChatResponse } from "@/types/models";
 import { useNsfw } from "@/stores/nsfw";
 
 // Endpoints whose anime payloads should respect the global NSFW toggle.
@@ -163,7 +163,7 @@ export const api = {
     ),
 
   getAnime: (q = "") => request<AnimeListResponse>("/anime" + q),
-  getCatalogGenres: () => request<{ all: { name: string }[] }>("/anime/genres?catalog=true"),
+  getCatalogGenres: () => request<{ all: { name: string }[]; fan_tags?: string[] }>("/anime/genres?catalog=true"),
   getAnimeDetail: (id: number) => request<AnimeDetailResponse>(`/anime/${id}`),
   getSimilar: (id: number) => request<SimilarResponse>(`/anime/${id}/similar`),
   getRelated: (id: number) => request<RelatedResponse>(`/anime/${id}/related`),
@@ -206,6 +206,16 @@ export const api = {
     request<ChatResponse>("/chat/message", {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  saveChatFeedback: (token: string, feedback: ChatFeedback) =>
+    request<ChatFeedback>("/chat/feedback", {
+      method: "PUT",
+      body: JSON.stringify({ feedback_token: token, ...feedback }),
+    }),
+  removeChatFeedback: (token: string) =>
+    request<void>("/chat/feedback", {
+      method: "DELETE",
+      body: JSON.stringify({ feedback_token: token }),
     }),
 
   getCollections: () =>

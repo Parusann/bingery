@@ -21,7 +21,7 @@ test("13 — Compare two anime side-by-side", async ({ page }) => {
   await typeSlowly(page, 'input[placeholder="Search anime…"]', "Steins;Gate");
   await pause(page, 1800);
   // First dropdown match
-  await page.locator('button:has(img[alt=""])').first().click();
+  await page.getByRole("listbox", { name: "Anime A suggestions" }).getByRole("option").first().click();
   await pause(page, 1500);
 
   // Pick anime B — search "Erased"
@@ -33,7 +33,7 @@ test("13 — Compare two anime side-by-side", async ({ page }) => {
   await inputB.click();
   await typeSlowly(page, 'input[placeholder="Search anime…"]', "Erased");
   await pause(page, 1800);
-  await page.locator('button:has(img[alt=""])').first().click();
+  await page.getByRole("listbox", { name: "Anime B suggestions" }).getByRole("option").first().click();
 
   // Wait for the side-by-side cards to render — the Overlap heading is the
   // canonical sentinel that the comparison loaded.

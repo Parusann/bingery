@@ -9,6 +9,57 @@ from models import db, Anime, Episode
 NOW = datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def test_calendar_discovers_missing_titles_and_replays_reschedules(client, monkeypatch):
+    from utils.anilist import AniListClient, CALENDAR_QUERY
+
+    now = datetime(2026, 11, 29, 13, tzinfo=timezone.utc)
+    first = {"id": 501, "title": {"romaji": "Returning show"}, "status": "RELEASING"}
+    other = {"id": 502, "title": {"romaji": "Season premiere"}, "status": "NOT_YET_RELEASED"}
+    start = datetime(2026, 11, 21, tzinfo=timezone.utc)
+    end = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    new_time = int(now.timestamp())
+    pages_seen = []
+
+    def upstream(self, query, params):
+        assert query == CALENDAR_QUERY
+        assert params["start"] == int(start.timestamp()) - 1
+        assert params["end"] == int(end.timestamp())
+        page = params["page"]
+        pages_seen.append(page)
+        if page == 1:
+            episodes = [
+                {"media": first, "episode": 100, "airingAt": new_time},
+                {"media": first, "episode": 101, "airingAt": new_time + 604800},
+            ]
+        else:
+            assert page == 2
+            episodes = [{"media": other, "episode": 1, "airingAt": new_time + 7200}]
+        return {"Page": {"airingSchedules": episodes, "pageInfo": {"hasNextPage": page == 1}}}
+
+    monkeypatch.setattr(sync_anilist, "_utcnow", lambda: now)
+    monkeypatch.setattr(AniListClient, "_request", upstream)
+    monkeypatch.setenv("ADMIN_SYNC_SECRET", "calendar-secret")
+    body = {"mode": "calendar"}
+    headers = {"X-Admin-Secret": "calendar-secret"}
+    assert client.post("/api/anilist/sync", json=body).status_code == 401
+    first_sync = client.post("/api/anilist/sync", json=body, headers=headers)
+    assert first_sync.status_code == 200
+    assert first_sync.json["titles"] == 2 and first_sync.json["releases"] == 3
+
+    episode = Episode.query.filter_by(episode_number=100).one()
+    dub = now.replace(tzinfo=None) + timedelta(days=10)
+    episode.air_date_dub = dub
+    episode.dub_source = "animeschedule"
+    db.session.commit()
+    new_time += 900
+    assert client.post("/api/anilist/sync", json=body, headers=headers).status_code == 200
+    db.session.expire_all()
+    assert pages_seen == [1, 2, 1, 2]
+    assert Anime.query.count() == 2 and Episode.query.count() == 3
+    assert episode.air_date_sub == now.replace(tzinfo=None) + timedelta(minutes=15)
+    assert episode.air_date_dub == dub and episode.dub_source == "animeschedule"
+
+
 def test_seasonal_ingest_and_window_refresh_keep_next_episode(client, app, monkeypatch):
     from utils.anilist import AniListClient
 

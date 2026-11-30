@@ -17,6 +17,13 @@ test("verify an invite, save an anime, and share its collection with a guest", a
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(page).toHaveURL(/\/discover$/);
 
+  await page.getByRole("link", { name: "Bingery — home" }).click();
+  const homePick = page.getByRole("region", { name: "Featured recommendation" });
+  await homePick.getByRole("button", { name: "Save to watchlist" }).click();
+  await homePick.getByRole("link", { name: "Saved to watchlist" }).click();
+  await expect(page).toHaveURL(/\/watchlist$/);
+  await page.goto("/discover");
+
   await page.getByRole("link", { name: /Spirited Away/ }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Spirited Away" })).toBeVisible();
   await page.getByRole("button", { name: "Rate 9 of 10", exact: true }).click();
@@ -74,9 +81,12 @@ test("verify an invite, save an anime, and share its collection with a guest", a
   await expect(page.getByRole("heading", { name: "For you", exact: true })).toBeVisible();
   await page.goto("/compare");
   await page.getByLabel("Anime A", { exact: true }).fill("Spirited");
-  await page.getByRole("button", { name: /Spirited Away/ }).click();
+  await expect(page.getByRole("option", { name: /Spirited Away/ })).toBeVisible();
+  await page.getByLabel("Anime A", { exact: true }).press("ArrowDown");
+  await page.getByLabel("Anime A", { exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "Clear Anime A" })).toBeFocused();
   await page.getByLabel("Anime B", { exact: true }).fill("Castle");
-  await page.getByRole("button", { name: /Castle in the Sky/ }).click();
+  await page.getByRole("option", { name: /Castle in the Sky/ }).click();
   await expect(page.getByText("Shared genres", { exact: true })).toBeVisible();
 
   await page.route("**/api/schedule/week?**", (route) => route.fulfill({ status: 503, json: { error: "Offline" } }));

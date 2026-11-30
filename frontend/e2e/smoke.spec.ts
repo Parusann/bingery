@@ -1,9 +1,61 @@
 import { test, expect } from "@playwright/test";
 
-test("landing renders hero and nav", async ({ page }) => {
+test("restored landing connects recommendations, catalog, guide and invite form", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Discover what/i })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Browse anime" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start browsing" })).toHaveAttribute("href", "/discover");
+  await expect(page.locator(".landing-actions").getByRole("link", { name: "Ask the guide" })).toHaveAttribute("href", "/chat");
+  const pick = page.getByRole("region", { name: "Featured recommendation" });
+  await expect(pick.getByRole("heading")).toHaveText("Spirited Away");
+  await pick.getByRole("button", { name: "Why?" }).click();
+  await expect(pick.getByRole("button", { name: "Why?" })).toHaveAttribute("aria-expanded", "false");
+  await pick.getByRole("button", { name: "Show another" }).click();
+  await expect(pick.getByRole("heading")).toHaveText("Castle in the Sky");
+  await pick.getByRole("button", { name: "Dismiss this recommendation" }).click();
+  await expect(pick.getByRole("heading")).toHaveText("Spirited Away");
+  await expect(pick.getByRole("link", { name: "Sign in to save to watchlist" })).toHaveAttribute("href", "/auth");
+  await pick.getByRole("link", { name: "Open anime details" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Spirited Away");
+  await page.goBack();
+  await page.getByRole("region", { name: "Top rated" }).getByRole("link", { name: "Castle in the Sky" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Castle in the Sky");
+  await page.goBack();
+  await page.getByLabel("Email address", { exact: true }).fill("landing-test@example.test");
+  await page.getByRole("button", { name: "Request invite" }).click();
+  await expect(page.locator("#waitlist").getByRole("status")).toContainText(/list/i);
+  await page.reload();
+  await page.getByLabel("Email address", { exact: true }).fill("landing-test@example.test");
+  await page.getByRole("button", { name: "Request invite" }).click();
+  await expect(page.locator("#waitlist").getByRole("status")).toContainText(/already/i);
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog", { name: "Search Bingery" });
+  await search.getByRole("textbox").fill("Castle");
+  await search.getByRole("textbox").press("Enter");
+  await expect(page).toHaveURL(/\/discover\?q=Castle$/);
+});
+
+test("the taste robot moves and respects reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const robot = page.locator(".taste-robot img");
+  await robot.scrollIntoViewIfNeeded();
+  const loadedImage = () => robot.evaluate(async (image: HTMLImageElement) => {
+    await image.decode();
+    return image.currentSrc;
+  });
+  await expect.poll(loadedImage).toContain("taste-robot-motion");
+  const cornerAlpha = await robot.evaluate((image: HTMLImageElement) => {
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, 1, 1).data[3];
+  });
+  expect(cornerAlpha).toBe(0);
+  const firstFrame = await robot.screenshot();
+  await expect.poll(async () => firstFrame.equals(await robot.screenshot())).toBe(false);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(loadedImage).not.toContain("taste-robot-motion");
+  await expect(robot).toBeVisible();
 });
 
 test("discover loads grid", async ({ page }) => {
@@ -33,6 +85,24 @@ test("stats shows sign-in gate when logged out", async ({ page }) => {
 test("404 path navigates to landing", async ({ page }) => {
   await page.goto("/does-not-exist");
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("desktop navigation uses its available width on inner pages", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/for-you");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(nav.getByRole("link")).toHaveCount(10);
+  await expect(nav.getByRole("button", { name: "More" })).toHaveCount(0);
+  await nav.getByRole("link", { name: "Discover" }).click();
+  const sort = page.getByRole("combobox", { name: "Sort by" });
+  await sort.click();
+  await page.getByRole("option", { name: "Most episodes" }).click();
+  await expect(page).toHaveURL(/sort=episodes/);
+  await expect(sort).toBeFocused();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await nav.getByRole("button", { name: "More" }).click();
+  await page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Activity" }).click();
+  await expect(page).toHaveURL(/\/activity$/);
 });
 
 test("mobile navigation restores focus and keeps the layout inside the viewport", async ({ page }) => {

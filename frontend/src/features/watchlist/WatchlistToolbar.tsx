@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, Star, X } from "lucide-react";
 import type { WatchlistSort, GenreMatchMode, ViewMode } from "@/types/models";
 import { cn } from "@/lib/cn";
 import { transitions } from "@/design/motion";
+import { GlassSelect } from "@/design/GlassSelect";
 
 export type ToolbarPatch = Partial<{
   q: string;
@@ -14,11 +15,11 @@ export type ToolbarPatch = Partial<{
   view: ViewMode;
 }>;
 
-const SORTS: Array<{ key: WatchlistSort; label: string }> = [
-  { key: "updated", label: "Recently updated" },
-  { key: "created", label: "Date added" },
-  { key: "title", label: "Title A–Z" },
-  { key: "score", label: "Your score" },
+const SORTS: Array<{ value: WatchlistSort; label: string }> = [
+  { value: "updated", label: "Recently updated" },
+  { value: "created", label: "Date added" },
+  { value: "title", label: "Title A–Z" },
+  { value: "score", label: "Your score" },
 ];
 
 const VIEWS: Array<{ key: ViewMode; label: string }> = [
@@ -57,21 +58,18 @@ export function WatchlistToolbar({
   // rail, so at rest only the SELECTED genres render (as removable chips).
   const [genresOpen, setGenresOpen] = useState(false);
   const popRef = useRef<HTMLDivElement | null>(null);
+  const genreButton = useRef<HTMLButtonElement>(null);
+  const genrePanelId = useId();
 
   useEffect(() => {
     if (!genresOpen) return;
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (popRef.current && !popRef.current.contains(e.target as Node)) {
         setGenresOpen(false);
       }
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setGenresOpen(false);
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [genresOpen]);
 
   const toggleGenre = (g: string, on: boolean) =>
@@ -90,18 +88,8 @@ export function WatchlistToolbar({
             "min-w-[180px] flex-1 h-11 px-3.5 placeholder:text-text-dim"
           )}
         />
-        <select
-          value={sort}
-          onChange={(e) => onChange({ sort: e.target.value as WatchlistSort })}
-          aria-label="Sort"
-          className={cn(fieldClass, "h-11 px-3")}
-        >
-          {SORTS.map((s) => (
-            <option key={s.key} value={s.key}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+        <GlassSelect label="Sort by" value={sort} options={SORTS}
+          onChange={(value) => onChange({ sort: value as WatchlistSort })} />
         <button
           type="button"
           onClick={() => onChange({ favoritesOnly: !favoritesOnly })}
@@ -146,12 +134,21 @@ export function WatchlistToolbar({
 
       {genreOptions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
-          <div ref={popRef} className="relative">
+          <div ref={popRef} className="relative" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setGenresOpen(false);
+          }} onKeyDown={(event) => {
+            if (event.key === "Escape" && genresOpen) {
+              event.stopPropagation();
+              setGenresOpen(false);
+              genreButton.current?.focus();
+            }
+          }}>
             <button
               type="button"
               onClick={() => setGenresOpen((o) => !o)}
+              ref={genreButton}
+              aria-controls={genresOpen ? genrePanelId : undefined}
               aria-expanded={genresOpen}
-              aria-haspopup="true"
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-pill border px-3.5 py-1.5 min-h-[36px] text-xs transition-colors",
                 genres.length > 0
@@ -173,11 +170,12 @@ export function WatchlistToolbar({
             <AnimatePresence>
               {genresOpen ? (
                 <motion.div
+                  id={genrePanelId}
                   initial={{ opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={transitions.easeFast}
-                  className="absolute left-0 top-full mt-2 z-30 w-[min(420px,calc(100vw-2rem))] rounded-lg border border-border-strong bg-bg-elevated/95 backdrop-blur-xl shadow-e3 p-3"
+                  className="glass-menu-surface absolute left-0 top-full mt-2 z-30 w-[min(420px,calc(100vw-2rem))] p-3"
                 >
                   <div className="flex items-center justify-between gap-2 mb-2.5">
                     <span className="font-mono text-micro uppercase text-text-dim">

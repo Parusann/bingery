@@ -1,4 +1,6 @@
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { ArrowLeft } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "@/lib/api";
 import { GlassCard } from "@/design/GlassCard";
 import { Skeleton } from "@/design/Skeleton";
@@ -15,6 +17,32 @@ import { SimilarStrip } from "./SimilarStrip";
 import { RelatedStrip } from "./RelatedStrip";
 
 export function AnimeDetailPage() {
+  const { key, state } = useLocation();
+  const navigate = useNavigate();
+  const backButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    backButton.current?.focus({ preventScroll: true });
+  }, [key]);
+
+  return (
+    <>
+      {state?.fromGuide === true && (
+        <button
+          ref={backButton}
+          type="button"
+          onClick={() => navigate(-1)}
+          className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-pill border border-amber/30 bg-surface px-4 text-sm font-medium text-amber-hi transition-colors hover:border-amber/60 hover:bg-amber/[0.08] focus-visible:outline-amber"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          Back to chat
+        </button>
+      )}
+      <AnimeDetail />
+    </>
+  );
+}
+
+function AnimeDetail() {
   const { id } = useParams();
   const numericId = id && /^\d+$/.test(id) && Number.isSafeInteger(Number(id)) && Number(id) > 0 ? Number(id) : undefined;
   const user = useAuth((s) => s.user);
@@ -40,7 +68,7 @@ export function AnimeDetailPage() {
       <div className="space-y-6">
         <div className="rounded-xl border border-border bg-surface p-4 sm:p-6 md:p-10">
           <div className="flex flex-col md:flex-row gap-6 md:gap-8">
-            <Skeleton className="w-40 md:w-56 aspect-[2/3] shrink-0" rounded="lg" />
+            <Skeleton className="w-40 md:w-56 aspect-[2/3] shrink-0 self-center md:self-start" rounded="lg" />
             <div className="flex-1 space-y-3 min-w-0">
               <Skeleton className="h-10 w-2/3" />
               <Skeleton className="h-4 w-1/3" />

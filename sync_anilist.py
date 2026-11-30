@@ -20,6 +20,7 @@ Usage:
     python sync_anilist.py --dry-run          # print what would be written
     python sync_anilist.py --max-pages 5      # cap total API calls (testing)
     python sync_anilist.py --since 2026-01-01 # incremental (best-effort)
+    python sync_anilist.py --calendar         # discover recent and upcoming releases
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 
@@ -504,6 +505,41 @@ def run_airing_sync(
     }
 
 
+def refresh_broadcast_calendar(client, *, dry_run=False, now=None):
+    """Ingest published dates even when a show's local schedule has gone cold.
+
+    Cover the previous, current and next Sunday-based weeks plus a day at
+    either edge for viewers outside UTC. All pages share the same interval.
+    Commit each completed page so retries safely replay partial imports.
+    """
+    from models import db
+
+    midnight = (now or _utcnow()).astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    sunday = midnight - timedelta(days=(midnight.weekday() + 1) % 7)
+    start = sunday - timedelta(days=8)
+    end = sunday + timedelta(days=15)
+    page = 1
+    releases = 0
+    titles = set()
+    while True:
+        media, has_next = client.fetch_calendar_page(int(start.timestamp()), int(end.timestamp()), page)
+        try:
+            for entry in media:
+                process_media_entry(entry, dry_run=dry_run)
+                titles.add(entry["anilist_id"])
+                releases += len(entry["airing_schedule"])
+            if not dry_run:
+                db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
+        if not has_next:
+            break
+        page += 1
+    return {"start": start.date().isoformat(), "end_exclusive": end.date().isoformat(),
+            "pages": page, "titles": len(titles), "releases": releases}
+
+
 def window_refresh(
     client,
     *,
@@ -693,6 +729,8 @@ def main(argv: Optional[list] = None) -> int:
         ),
     )
 
+    parser.add_argument("--calendar", action="store_true",
+                        help="Import all published AniList releases for last, this and next week.")
     args = parser.parse_args(argv)
 
     # Default behavior with no mode flag: resume.
@@ -723,6 +761,9 @@ def main(argv: Optional[list] = None) -> int:
     ctx.push()
 
     try:
+        if args.calendar:
+            print(refresh_broadcast_calendar(AniListClient(), dry_run=args.dry_run))
+            return 0
         # ── Targeted backfill branch: --ids ─────────────────────────────────
         if args.ids:
             from utils.anilist import AniListClient as _AniListClient

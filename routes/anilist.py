@@ -79,7 +79,7 @@ def sync_from_anilist():
     Body: { "mode": "window", "days_back": 21, "days_forward": 28,
             "max_ids": 60 }
 
-    Modes: popular, top, trending, seasonal, search, window
+    Modes: popular, top, trending, seasonal, search, calendar, window
 
     "window" is the standing anti-drift refresh: it resyncs every anime
     with a sub episode near today regardless of stored status, healing
@@ -98,8 +98,18 @@ def sync_from_anilist():
     data = request.get_json(silent=True) or {}
     mode = data.get("mode", "popular")
 
-    if mode not in ("popular", "top", "trending", "seasonal", "search", "window"):
+    if mode not in ("popular", "top", "trending", "seasonal", "search", "window", "calendar"):
         return jsonify({"error": "Invalid mode."}), 400
+
+    if mode == "calendar":
+        from sync_anilist import refresh_broadcast_calendar
+        from utils.anilist import AniListClient
+
+        try:
+            return jsonify({"mode": mode, **refresh_broadcast_calendar(AniListClient())}), 200
+        except Exception:
+            current_app.logger.exception("AniList broadcast calendar refresh failed")
+            return jsonify({"error": "Broadcast calendar refresh failed."}), 502
 
     if mode == "window":
         try:

@@ -71,8 +71,9 @@ describe("DubReportButton", () => {
       screen.getByRole("heading", { name: /report a dub air date/i })
     ).toBeInTheDocument();
     // Episode select populated from mocked hook.
-    expect(screen.getByText("Episode 1")).toBeInTheDocument();
-    expect(screen.getByText("Episode 2")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Episode" }), { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: "Episode 1" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Episode 2" })).toBeVisible();
   });
 
   it("submits the form payload through the createDubReport mutation", async () => {
@@ -82,9 +83,8 @@ describe("DubReportButton", () => {
       screen.getByRole("button", { name: /report missing dub date/i })
     );
 
-    fireEvent.change(screen.getByRole("combobox"), {
-      target: { value: "12" },
-    });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Episode" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Episode 2" }));
     // datetime-local has no role; query by display value.
     const dateInput = screen
       .getByText(/Dub air date and time/i)

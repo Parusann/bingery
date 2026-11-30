@@ -34,8 +34,8 @@ export function DetailHero({ anime, actions }: HeroProps) {
         {anime.image_url ? (
           <img
             src={anime.image_url}
-            alt=""
-            className="w-40 md:w-56 aspect-[2/3] rounded-lg object-cover shrink-0 shadow-e3 ring-1 ring-white/10"
+            alt={`${anime.title_english || anime.title} cover art`}
+            className="block h-auto w-40 max-w-full self-center rounded-lg object-contain shadow-e3 ring-1 ring-white/10 md:w-56 md:shrink-0 md:self-start"
           />
         ) : null}
         <div className="flex-1 min-w-0">

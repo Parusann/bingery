@@ -1,0 +1,28 @@
+.glass-select { min-width: 0; }
+.glass-select-trigger {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  column-gap: 1rem; width: 100%; min-height: 46px; padding: .35rem .8rem;
+  border: 1px solid #c6b6d035; border-radius: .75rem; text-align: start;
+  color: #f4edf1; background: linear-gradient(135deg, #e2d2ed0d, #d3b1e805), #1b1721d9;
+  box-shadow: inset 0 1px #ffffff0a;
+}
+.glass-select-trigger:hover, .glass-select-trigger[data-state=open] { border-color: #cfbad470; }
+.glass-select-trigger:disabled { opacity: .6; cursor: default; }
+.glass-select-caption, .glass-menu-label { font: 500 .68rem/1.25 Inter, sans-serif; color: #c5b9c8; }
+.glass-select-value { grid-column: 1; font: 500 .875rem/1.45 Inter, sans-serif; }
+.glass-select-trigger > svg { grid-column: 2; grid-row: 1/3; color: #ccbed2; transition: transform .15s; }
+.glass-select-trigger[data-state=open] > svg { transform: rotate(180deg); }
+.glass-menu-surface {
+  background: linear-gradient(130deg, #e8d5fa0c, transparent 60%), #211b28f2;
+  color: #f4edf1; border: 1px solid #d0bfd143; border-radius: .85rem;
+  box-shadow: inset 0 1px #ffffff0d, 0 .8rem 2.4rem #07050bb5;
+  backdrop-filter: blur(20px) saturate(125%);
+}
+.glass-select-menu { z-index: 65; min-width: var(--radix-select-trigger-width); max-width: var(--radix-select-content-available-width); max-height: min(22rem, var(--radix-select-content-available-height)); overflow: hidden; }
+.glass-select-viewport { padding: .35rem; }
+.glass-menu-label { display: block; padding: .38rem .65rem .5rem; }
+.glass-select-item { display: flex; justify-content: space-between; align-items: center; gap: 1.25rem; padding: .55rem .7rem; min-height: 38px; border-radius: .5rem; cursor: pointer; font: 500 .875rem/1.35 Inter, sans-serif; }
+.glass-select-item[data-state=checked] { color: #ffd4b2; background-color: #f1a97612; }
+.glass-select-item[data-highlighted] { outline: 1px solid #e7d5f333; outline-offset: -1px; background: #e8d9f014; }
+.glass-select-scroll { display: grid; place-items: center; height: 24px; color: #d4c4da; }
+@media (pointer: coarse) { .glass-select-item { min-height: 44px; } }

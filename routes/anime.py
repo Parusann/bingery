@@ -11,13 +11,15 @@ anime_bp = Blueprint("anime", __name__, url_prefix="/api/anime")
 @anime_bp.route("", methods=["GET"])
 def list_anime():
     """
-    GET /api/anime?page=1&per_page=20&search=&genre=Action&sort=api_score&order=desc
-    Returns paginated anime list with community data.
+    Repeat genre or fan_genre to combine catalog genres and fan tags.
+    gmode=all requires every selection. The default is any selection.
     """
     page = max(1, request.args.get("page", 1, type=int))
     per_page = max(1, min(request.args.get("per_page", 20, type=int), 100))
     search = request.args.get("search", "").strip()
-    genre_filter = request.args.get("genre", "").strip()
+    genres = {name.strip() for name in request.args.getlist("genre") if name.strip()}
+    fan_genres = {name.strip() for name in request.args.getlist("fan_genre") if name.strip()}
+    match_all = request.args.get("gmode") == "all"
     sort_by = request.args.get("sort", "api_score")
     order = request.args.get("order", "desc")
 
@@ -32,9 +34,22 @@ def list_anime():
             )
         )
 
-    # Filter by official genre
-    if genre_filter:
-        query = query.join(anime_genres).join(Genre).filter(Genre.name == genre_filter)
+    genre_matches = []
+    if genres:
+        anime_id = anime_genres.c.anime_id
+        matches = db.select(anime_id).join(Genre).where(Genre.name.in_(genres))
+        if match_all and len(genres) > 1:
+            matches = matches.group_by(anime_id).having(func.count(Genre.id) == len(genres))
+        genre_matches.append(Anime.id.in_(matches))
+    if fan_genres:
+        matches = db.select(FanGenreVote.anime_id).where(FanGenreVote.genre_tag.in_(fan_genres))
+        if match_all and len(fan_genres) > 1:
+            matches = matches.group_by(FanGenreVote.anime_id).having(
+                func.count(db.distinct(FanGenreVote.genre_tag)) == len(fan_genres)
+            )
+        genre_matches.append(Anime.id.in_(matches))
+    if genre_matches:
+        query = query.filter(*genre_matches) if match_all else query.filter(db.or_(*genre_matches))
 
     # Hide NSFW unless the caller opted in via ?include_nsfw=true
     query = maybe_exclude_nsfw(query)
@@ -228,14 +243,23 @@ def get_anime_ratings(anime_id):
 def list_genres():
     """All available genres, grouped by category."""
     query = db.session.query(Genre)
-    if request.args.get("catalog", "").lower() == "true":
+    catalog_only = request.args.get("catalog", "").lower() == "true"
+    if catalog_only:
         visible = maybe_exclude_nsfw(db.session.query(Anime.id))
         query = query.join(anime_genres).filter(anime_genres.c.anime_id.in_(visible)).distinct()
+        fan_tags = db.session.scalars(
+            db.select(FanGenreVote.genre_tag)
+            .where(FanGenreVote.anime_id.in_(visible))
+            .distinct().order_by(FanGenreVote.genre_tag)
+        ).all()
     genres = query.order_by(Genre.category, Genre.name).all()
     grouped = {}
     for g in genres:
         grouped.setdefault(g.category, []).append(g.to_dict())
-    return jsonify({"genres": grouped, "all": [g.to_dict() for g in genres]}), 200
+    payload = {"genres": grouped, "all": [g.to_dict() for g in genres]}
+    if catalog_only:
+        payload["fan_tags"] = fan_tags
+    return jsonify(payload), 200
 
 
 @anime_bp.route("/top", methods=["GET"])

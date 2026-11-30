@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Search, X } from "lucide-react";
 import { useSearch } from "@/hooks/useSearch";
+import "@/design/glass-menu.css";
 
 interface Props {
   value: string;
@@ -116,7 +117,7 @@ export function SearchAutocomplete({ value, onSubmit }: Props) {
         </button>
       </div>
       {showList && (
-        <div className="catalog-search__popup">
+        <div className="glass-menu-surface catalog-search__popup">
           {matches.length === 0 && (
             <p role="status">{loading ? "Searching…" : "Press Enter to search the catalog."}</p>
           )}

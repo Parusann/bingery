@@ -121,12 +121,19 @@ export interface ChatMessage {
   content: string;
 }
 
+export interface ChatFeedback {
+  rating: "like" | "dislike";
+  reasons: string[];
+  comment: string;
+}
+
 export interface ChatResponse {
   response: string;
+  feedback_token?: string;
   suggested_anime?: ChatAnimeRef[];
   suggested_actions?: string[];
   // The anime the user asked to match against ("something like X"),
-  // rendered as its own card above the suggestions.
+  // shown as the reference above the recommendation cards.
   seed_anime?: ChatAnimeRef | null;
 }
 

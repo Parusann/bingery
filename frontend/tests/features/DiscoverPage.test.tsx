@@ -33,7 +33,7 @@ function showPage(url = "/discover") {
 
 describe("Discover", () => {
   beforeEach(() => {
-    vi.spyOn(api, "getCatalogGenres").mockResolvedValue({ all: [{ name: "Action" }] });
+    vi.spyOn(api, "getCatalogGenres").mockResolvedValue({ all: [{ name: "Action" }, { name: "Drama" }], fan_tags: ["Slow Burn"] });
     vi.spyOn(api, "autocomplete").mockResolvedValue({ results: [title] });
     vi.spyOn(api, "getAnime").mockImplementation(async (query) => ({
       anime: [title], total: 48, pages: 2, page: Number(new URLSearchParams(query).get("page")),
@@ -46,12 +46,30 @@ describe("Discover", () => {
     const location = showPage("/discover?q=Example&page=2");
     expect(screen.getByRole("combobox", { name: "Search anime" })).toHaveValue("Example");
     expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "title");
+    screen.getByRole("combobox", { name: "Sort by" }).focus();
+    await user.keyboard("{Enter}{End}{Enter}");
     expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
     expect(location).toHaveTextContent("/discover?q=Example&sort=title");
     expect(api.getAnime).toHaveBeenLastCalledWith(expect.stringContaining("sort=title&order=asc"));
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(location).toHaveTextContent("/discover?sort=title");
+  });
+
+  it("combines visible genre chips with fan tags and preserves search when clearing selections", async () => {
+    const user = userEvent.setup();
+    const location = showPage("/discover?q=Example&genre=Action&page=2");
+    expect(await screen.findByRole("button", { name: "Action", pressed: true })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Drama" }));
+    await user.click(screen.getByRole("button", { name: "Slow Burn" }));
+    await user.click(screen.getByRole("button", { name: "Match all" }));
+    const query = new URLSearchParams(vi.mocked(api.getAnime).mock.lastCall?.[0]);
+    expect(query.getAll("genre")).toEqual(["Action", "Drama"]);
+    expect(query.getAll("fan_genre")).toEqual(["Slow Burn"]);
+    expect(query.get("gmode")).toBe("all");
+    expect(query.get("page")).toBe("1");
+    expect(location.textContent).toContain("fan_genre=Slow+Burn&gmode=all");
+    await user.click(screen.getByRole("button", { name: "Clear genres (3)" }));
+    expect(location.textContent).toBe("/discover?q=Example");
   });
 
   it("selects a suggestion with the keyboard and still supports searching all matches", async () => {

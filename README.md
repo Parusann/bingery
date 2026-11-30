@@ -4,7 +4,7 @@ Bingery is an anime catalog, watchlist, and weekly release calendar. Find a seri
 
 [Open Bingery](https://bingery.fly.dev) · [See the catalog](screenshots/discover.png) · [Browse the feature reference](docs/FEATURES.md)
 
-![Bingery homepage featuring the bathhouse from Spirited Away above a row of top-rated anime](screenshots/home.webp)
+![Bingery homepage with Star Gaze, a featured recommendation and the top-rated anime rail](screenshots/home.webp)
 
 ## Using Bingery
 
@@ -101,6 +101,6 @@ npm run e2e
 
 ## Credits and license
 
-Homepage film stills come from Studio Ghibli's official galleries. Each slide credits its film's rights holders. [Film credits and gallery references](frontend/src/features/landing/films.ts)
+The sign-in page credits its Studio Ghibli film still and links to the official gallery. [Film credits and gallery references](frontend/src/features/landing/films.ts)
 
 © 2026 Parusan Natheeswaran. All rights reserved.

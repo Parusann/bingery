@@ -30,6 +30,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,webp,woff2}"],
+        // Load the animation when its panel approaches the viewport.
+        globIgnores: ["**/taste-robot-motion-*.webp"],
         navigateFallbackDenylist: [/^\/api/],
       },
     }),

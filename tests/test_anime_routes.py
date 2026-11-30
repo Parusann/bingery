@@ -47,6 +47,37 @@ def test_catalog_community_order_and_display_titles(client, app):
     assert (page["page"], page["per_page"], len(page["anime"])) == (1, 1, 1)
 
 
+def test_catalog_matches_any_or_all_genres_across_sources_before_paginating(client, app):
+    action, drama = Genre(name="Action"), Genre(name="Drama")
+    both = Anime(title="A", official_genres=[action, drama])
+    one = Anime(title="B", official_genres=[action])
+    other = Anime(title="C", official_genres=[drama])
+    hidden = Anime(title="D", official_genres=[action, drama, Genre(name="Ecchi")])
+    voters = [User(username=f"r{i}", email=f"r{i}@example.test", password_hash="x") for i in range(2)]
+    db.session.add_all([both, one, other, hidden, *voters])
+    db.session.flush()
+    for anime, who, tag in [
+        (both, 0, "Slow Burn"), (both, 1, "Slow Burn"), (both, 0, "Thriller"),
+        (other, 0, "Slow Burn"), (other, 1, "Slow Burn"), (hidden, 0, "Private tag"),
+    ]:
+        db.session.add(FanGenreVote(anime_id=anime.id, user_id=voters[who].id, genre_tag=tag))
+    db.session.commit()
+
+    def results(query):
+        data = client.get("/api/anime?sort=title&order=asc&" + query).get_json()
+        return [anime["title"] for anime in data["anime"]], data["total"]
+
+    assert results("genre=Action&genre=Drama&per_page=2") == (["A", "B"], 3)
+    assert results("genre=Action&genre=Drama&gmode=all") == (["A"], 1)
+    assert results("genre=Action&fan_genre=Slow+Burn") == (["A", "B", "C"], 3)
+    assert results("genre=Action&fan_genre=Slow+Burn&gmode=all") == (["A"], 1)
+    assert results("fan_genre=Slow+Burn&fan_genre=Thriller&fan_genre=Thriller&gmode=all") == (["A"], 1)
+    assert results("genre=Action&genre=Drama&gmode=all&include_nsfw=true") == (["A", "D"], 2)
+    assert results("genre=Drama&fan_genre=Missing&gmode=all") == ([], 0)
+    assert client.get("/api/anime/genres?catalog=true").get_json()["fan_tags"] == ["Slow Burn", "Thriller"]
+    assert "Private tag" in client.get("/api/anime/genres?catalog=true&include_nsfw=true").get_json()["fan_tags"]
+
+
 def test_available_catalog_genres_follow_visible_titles(client, app):
     action, ecchi, hentai, hidden, unused = [
         Genre(name=n) for n in ("Action", "Ecchi", "Hentai", "Drama", "Unused")

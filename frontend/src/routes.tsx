@@ -1,5 +1,5 @@
-import { Suspense, lazy } from "react";
-import { Navigate, createBrowserRouter } from "react-router-dom";
+import { Suspense, lazy, useLayoutEffect, useRef, useState } from "react";
+import { Navigate, Outlet, createBrowserRouter, useMatch } from "react-router-dom";
 import AppShell from "@/layout/AppShell";
 import { RouteSkeleton } from "@/layout/RouteSkeleton";
 import { LandingPage } from "@/features/landing/LandingPage";
@@ -62,6 +62,38 @@ const withSuspense = (node: React.ReactNode) => (
   <Suspense fallback={<RouteSkeleton />}>{node}</Suspense>
 );
 
+function GuideAndAnimeLayout() {
+  const viewingChat = useMatch("/chat") !== null;
+  const [visitedChat, setVisitedChat] = useState(viewingChat);
+  const lastCard = useRef<HTMLAnchorElement | null>(null);
+  useLayoutEffect(() => {
+    if (viewingChat) {
+      setVisitedChat(true);
+      lastCard.current?.focus({ preventScroll: true });
+    }
+  }, [viewingChat]);
+
+  // Keep the live conversation (including in-flight replies and unsent edits)
+  // mounted while the reader opens a recommendation or explores related titles.
+  return (
+    <>
+      {(viewingChat || visitedChat) && (
+        <div
+          hidden={!viewingChat}
+          onClickCapture={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const link = event.target instanceof Element && event.target.closest("a");
+            if (link) lastCard.current = link;
+          }}
+        >
+          {withSuspense(<ChatPage />)}
+        </div>
+      )}
+      <Outlet />
+    </>
+  );
+}
+
 export const router = createBrowserRouter([
   {
     path: "/",
@@ -75,10 +107,15 @@ export const router = createBrowserRouter([
       { index: true, element: <LandingPage /> },
       { path: "auth", element: withSuspense(<AuthPage />) },
       { path: "discover", element: withSuspense(<DiscoverPage />) },
-      { path: "anime/:id", element: withSuspense(<AnimeDetailPage />) },
+      {
+        element: <GuideAndAnimeLayout />,
+        children: [
+          { path: "chat", element: <></> },
+          { path: "anime/:id", element: withSuspense(<AnimeDetailPage />) },
+        ],
+      },
       { path: "watchlist", element: withSuspense(<WatchlistPage />) },
       { path: "for-you", element: withSuspense(<ForYouPage />) },
-      { path: "chat", element: withSuspense(<ChatPage />) },
       { path: "collections", element: withSuspense(<CollectionsListPage />) },
       { path: "collections/share/:token", element: withSuspense(<CollectionDetailPage />) },
       { path: "collections/:id", element: withSuspense(<CollectionDetailPage />) },

@@ -137,6 +137,21 @@ query ($page: Int, $perPage: Int) {
 }
 """
 
+# Look up episodes by broadcast time, including shows outside the current
+# season and media which have never had an episode in our local catalog.
+CALENDAR_QUERY = """
+query ($start: Int!, $end: Int!, $page: Int!) {
+  Page(page: $page, perPage: 50) {
+    pageInfo { hasNextPage }
+    airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: [TIME, ID]) {
+      airingAt
+      episode
+      media { ...AnimeFields }
+    }
+  }
+}
+"""
+
 
 ANIME_FRAGMENT = """
 fragment AnimeFields on Media {
@@ -351,6 +366,21 @@ class AniListClient:
             while len(_RELATIONS_CACHE) > RELATIONS_CACHE_MAX:
                 _RELATIONS_CACHE.pop(next(iter(_RELATIONS_CACHE)))
         return result
+
+    def fetch_calendar_page(self, start: int, end: int, page: int) -> tuple[list[dict], bool]:
+        """Return media grouped with their broadcast rows inside [start, end)."""
+        result = self._request(CALENDAR_QUERY, {"start": start - 1, "end": end, "page": page})["Page"]
+        by_id = {}
+        for row in result["airingSchedules"]:
+            media = row.get("media")
+            if not media or not row.get("episode") or not row.get("airingAt"):
+                continue
+            if media["id"] not in by_id:
+                title = self._normalize_anime(media)
+                title["airing_schedule"] = []
+                by_id[media["id"]] = title
+            by_id[media["id"]]["airing_schedule"].append({"episode": row["episode"], "airingAt": row["airingAt"]})
+        return list(by_id.values()), result["pageInfo"]["hasNextPage"]
 
     def _normalize_anime(self, media: dict) -> dict:
         """Convert AniList media object to Bingery's internal format."""

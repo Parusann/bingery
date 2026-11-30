@@ -61,6 +61,17 @@ jobs:
           done
           echo "machine never woke"; exit 1
 
+      - name: Import the surrounding weeks from the broadcast calendar
+        id: calendar
+        continue-on-error: true
+        run: |
+          curl --fail-with-body --max-time 180 \
+            --output broadcast-calendar.json \
+            -H "X-Admin-Secret: ${{ secrets.ADMIN_SYNC_SECRET }}" \
+            -H "Content-Type: application/json" \
+            -d '{"mode":"calendar"}' "$APP_URL/api/anilist/sync"
+          jq -e 'select(.mode == "calendar" and .releases > 0 and .titles > 0)' broadcast-calendar.json
+
       - name: Refresh AniList statuses (schedule-window anti-drift)
         id: window
         # Resyncs every show (any stored status) with an episode near
@@ -152,11 +163,11 @@ jobs:
           jq -e 'length < 3' <<< "$failed_stages" >/dev/null
 
       - name: Report refresh failures
-        if: ${{ !cancelled() && (steps.window.outcome == 'failure' || steps.seasonal.outcome == 'failure' || steps.dub.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.calendar.outcome == 'failure' || steps.window.outcome == 'failure' || steps.seasonal.outcome == 'failure' || steps.dub.outcome == 'failure') }}
         run: |
           {
             echo "### Schedule refresh failed"
-            echo "Window refresh: ${{ steps.window.outcome }}. Seasonal step: ${{ steps.seasonal.outcome }}. Dub sync: ${{ steps.dub.outcome }}."
+            echo "Broadcast calendar: ${{ steps.calendar.outcome }}. Window refresh: ${{ steps.window.outcome }}. Seasonal step: ${{ steps.seasonal.outcome }}. Dub sync: ${{ steps.dub.outcome }}."
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 

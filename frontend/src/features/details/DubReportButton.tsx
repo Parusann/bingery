@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/design/Button";
+import { GlassSelect } from "@/design/GlassSelect";
 import { Modal } from "@/design/Modal";
 import { cn } from "@/lib/cn";
 import { useAnimeEpisodes } from "@/hooks/useSchedule";
@@ -108,29 +109,11 @@ export function DubReportButton({ animeId }: Props) {
             </p>
           </header>
 
-          <label className="block text-sm">
-            <span className="text-caption font-medium text-text-muted">
-              Episode
-            </span>
-            <select
-              value={episodeId}
-              onChange={(e) =>
-                setEpisodeId(e.target.value ? Number(e.target.value) : "")
-              }
-              className={fieldClass}
-              disabled={episodes.isLoading}
-              required
-            >
-              <option value="">
-                {episodes.isLoading ? "Loading episodes…" : "— select episode —"}
-              </option>
-              {sortedEpisodes.map((ep) => (
-                <option key={ep.id} value={ep.id}>
-                  Episode {ep.episode_number}
-                </option>
-              ))}
-            </select>
-          </label>
+          <GlassSelect label="Episode" value={String(episodeId)} required
+            placeholder={episodes.isLoading ? "Loading episodes…" : sortedEpisodes.length ? "Select an episode" : "No episodes available"}
+            disabled={episodes.isLoading || !sortedEpisodes.length}
+            options={sortedEpisodes.map((ep) => ({ value: String(ep.id), label: `Episode ${ep.episode_number}` }))}
+            onChange={(value) => setEpisodeId(Number(value))} />
 
           <label className="block text-sm">
             <span className="text-caption font-medium text-text-muted">

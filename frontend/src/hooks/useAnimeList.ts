@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useNsfw } from "@/stores/nsfw";
+import type { GenreMatchMode } from "@/types/models";
 
 interface Params {
   page?: number;
   perPage?: number;
   search?: string;
-  genre?: string;
+  genres?: string[];
+  fanGenres?: string[];
+  genreMode?: GenreMatchMode;
   sort?: string;
   order?: "asc" | "desc";
 }
@@ -16,7 +19,9 @@ export function useAnimeList(params: Params = {}) {
     page = 1,
     perPage = 24,
     search = "",
-    genre = "",
+    genres = [],
+    fanGenres = [],
+    genreMode = "any",
     sort = "api_score",
     order = "desc",
   } = params;
@@ -27,9 +32,11 @@ export function useAnimeList(params: Params = {}) {
     order,
   });
   if (search) qs.set("search", search);
-  if (genre) qs.set("genre", genre);
+  for (const name of genres) qs.append("genre", name);
+  for (const name of fanGenres) qs.append("fan_genre", name);
+  if (genreMode === "all" && genres.length + fanGenres.length > 1) qs.set("gmode", "all");
   const visible = useNsfw((state) => state.visible);
-  const key = ["anime-list", page, perPage, search, genre, sort, order, visible];
+  const key = ["anime-list", qs.toString(), visible];
   return useQuery({
     queryKey: key,
     queryFn: () => api.getAnime("?" + qs.toString()),
@@ -41,6 +48,9 @@ export function useCatalogGenres() {
   return useQuery({
     queryKey: ["catalog-genres", visible],
     queryFn: api.getCatalogGenres,
-    select: (response) => response.all.map((genre) => genre.name).sort((a, b) => a.localeCompare(b)),
+    select: (response) => ({
+      genres: response.all.map((genre) => genre.name),
+      fanGenres: response.fan_tags ?? [],
+    }),
   });
 }

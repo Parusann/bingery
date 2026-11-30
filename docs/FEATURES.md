@@ -45,7 +45,7 @@ The verification endpoints are deliberately designed against account enumeration
 4. Successful verification (201) stores the JWT and returns the user to the local page that requested sign-in, with `/discover` as the default destination. An invalid or expired code displays an error in the form.
 5. If the email never arrives, **Resend code** becomes clickable after the 60s countdown and calls `POST /api/auth/resend` (always appears to succeed). **"Wrong email? Go back"** returns to the form step so the user can re-register with a corrected email — re-registering overwrites the previous pending signup, since the prior holder never proved ownership.
 6. **Sign in:** email + password to `POST /api/auth/login`; on `200` the token is stored and the user is signed in.
-7. On startup, `main.tsx` calls `restore()` to validate any saved token with `GET /api/auth/me`. Sign out through the account controls in **More**.
+7. On startup, `main.tsx` calls `restore()` to validate any saved token with `GET /api/auth/me`. Select your avatar to open account controls and sign out.
 
 ### Frontend
 
@@ -134,8 +134,8 @@ Discover is a public browser for the locally synced anime catalog. Each card lin
 
 1. Open `/discover` to browse titles ranked by API score. The first page of the unfiltered catalog features its highest-ranked title. Pages contain up to 24 titles.
 2. Type two or more characters for autocomplete suggestions. Use the arrow keys and Enter to open a suggestion, or Escape to close the list. Submitting the text without selecting a suggestion searches the catalog.
-3. Choose a genre represented among visible catalog titles. Sort by **Top rated**, **Community score**, **Newest releases** or **Title (A–Z)**.
-4. The URL records the search (`q`), genre, sort and page. Changing any filter returns to the first page. Reloading, bookmarking and browser history preserve the selected view.
+3. Select any combination of catalog genres and fan tags. **Match any** includes a title with at least one selection. **Match all** requires every selection. **Clear genres** keeps the search and sort. Sort by **Top rated**, **Community score**, **Newest releases**, **Most episodes** or **Title (A–Z)**.
+4. The URL records the search (`q`), repeated `genre` and `fan_genre` selections, match mode (`gmode`), sort and page. Changing any filter returns to the first page. Reloading, bookmarking and browser history preserve the selected view.
 5. Use the Ecchi visibility control to include or hide soft-blocked titles. Hentai-tagged titles are always excluded from catalog results and suggestions.
 
 ### Frontend
@@ -152,9 +152,9 @@ Blueprints: `routes/anime.py` (`anime_bp`, prefix `/api/anime`) and `routes/sear
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/api/anime` | None | Paginated catalog. Supports `search`, `genre`, `include_nsfw`, `page` and `per_page` (default 20, maximum 100). Sorts by `api_score`, `community_score`, `year`, `title` or `episodes` in ascending or descending order. |
+| GET | `/api/anime` | None | Paginated catalog. Supports `search`, repeated `genre` and `fan_genre`, `gmode=any` (default) or `all`, `include_nsfw`, `page` and `per_page` (default 20, maximum 100). Sorts by `api_score`, `community_score`, `year`, `title` or `episodes` in ascending or descending order. |
 | GET | `/api/anime/top` | None | Top anime by average community rating (subquery over `Rating`, `HAVING count >= 1`); `limit` default 10, max 50. NSFW-filtered. |
-| GET | `/api/anime/genres` | None | Returns grouped and flat lists of genres. Discover uses `catalog=true` to request genres attached to visible titles. |
+| GET | `/api/anime/genres` | None | Returns grouped and flat lists of genres. With `catalog=true`, returns the official genres and distinct `fan_tags` attached to visible titles. |
 | GET | `/api/search/autocomplete` | None | Suggests visible titles for queries of at least two characters. Prefix matches take priority over substring matches. The result limit defaults to 8 and caps at 20. |
 | GET | `/api/search/full` | None | Searches visible titles and synopses with optional genre, year, score and status filters. Returns paginated results with community data. |
 
@@ -282,7 +282,7 @@ Seasonal Browsing lets a signed-in user view the anime lineup for any anime seas
 
 ### User flow
 
-1. Open **More** and select **Seasonal** to visit `/seasonal`.
+1. Select **Seasonal** in the desktop header or under **More** on smaller screens to visit `/seasonal`.
 2. The page opens on the *current* season, derived client-side from the browser clock: months Jan–Mar → winter, Apr–Jun → spring, Jul–Sep → summer, Oct–Dec → fall, plus the current year.
 3. A heading shows "<season> <year>" (e.g. "spring 2026"); next to it the `SeasonPicker` offers `‹`/`›` buttons to step the year down/up one at a time and four toggle buttons (winter / spring / summer / fall) to switch season.
 4. Every change triggers a fresh `GET /api/seasonal?year=…&season=…`; while loading, a 12-card skeleton grid renders.
@@ -297,7 +297,7 @@ Seasonal Browsing lets a signed-in user view the anime lineup for any anime seas
 - `frontend/src/hooks/useSeasonal.ts` — `useSeasonal(year, season)` wraps a TanStack Query with key `["seasonal", year, season]` calling `api.getSeasonal`; also exports `currentSeason(now)` (the month→season mapping above). No per-hook `staleTime` override, so global defaults from `frontend/src/lib/queryClient.ts` apply: `staleTime` 30 s, `gcTime` 5 min, `retry: 1`, no refetch on window focus.
 - `frontend/src/lib/api.ts` — `api.getSeasonal(year?, season?)` issues `GET /seasonal?year=…&season=…` (query string only added when both are set). `/seasonal` is listed in `NSFW_AWARE_PREFIXES`, so when the global NSFW store (`frontend/src/stores/nsfw.ts`, persisted as `bingery-nsfw`) has `visible: true`, the client appends `include_nsfw=true`.
 - Shared rendering: `frontend/src/features/discover/AnimeGrid.tsx` (responsive 2–6 column grid, skeleton + empty states) and `frontend/src/features/discover/AnimeCard.tsx` (poster card; shows `community_score ?? api_score` — seasonal payloads omit `community_score`, so cards display the AniList score).
-- `frontend/src/layout/navigation.ts` defines the Seasonal destination in **More**.
+- `frontend/src/layout/navigation.ts` defines the Seasonal destination for both navigation layouts.
 
 ### Backend
 
@@ -509,7 +509,7 @@ Blueprint: `watchlist_bp` in `routes/watchlist.py`, URL prefix `/api/watchlist`.
 | DELETE | `/api/watchlist/anime/<anime_id>` | JWT | Remove the entry. 404 if not tracked. |
 | POST | `/api/watchlist/anime/<anime_id>/favorite` | JWT | Toggle `is_favorite`; auto-creates a `plan_to_watch` entry if none exists. |
 | POST | `/api/watchlist/bulk` | JWT | Bulk add: `{"anime_ids": [...], "status": "..."}`. Caps at the first 100 ids, skips unknown ids and already-tracked anime, returns `{"added": n, "status": ...}`. |
-| POST | `/api/anilist/sync` | JWT | (In `routes/anilist.py`.) Imports/updates catalog `Anime` rows from AniList — modes `popular`, `top`, `trending`, `seasonal`, `search`; `pages` capped at 10. Watchlist entries can only reference anime that exist locally, so this is how trackable titles appear. |
+| POST | `/api/anilist/sync` | `X-Admin-Secret` header | Imports catalog titles from AniList. The `calendar` mode also imports titles with published broadcasts so users can add newly scheduled shows to their watchlists. |
 
 Notable server-side logic:
 
@@ -730,7 +730,7 @@ No environment variables. Tunables are hard-coded constants:
 
 Three sibling "insight" features that read the user's accumulated data (ratings, fan-genre votes, watchlist entries, collections, dub reports) and present it back: **Compare** puts two anime side-by-side with the caller's own take on each (an older user-vs-user taste comparison endpoint also exists but is no longer wired to the UI), **Stats** is a personal dashboard of aggregate numbers and charts, and **Activity** is a paginated reverse-chronological feed of everything the user has done in the app. None of the three writes data — they are pure read views over tables owned by other features.
 
-**More** links to Stats, Activity and Compare on desktop and mobile. These pages require a signed-in user.
+The desktop header links to Stats, Activity and Compare. Smaller screens group these destinations under **More**. These pages require a signed-in user.
 
 ### User flow
 
@@ -911,7 +911,7 @@ The For You endpoint is fully deterministic. The same engine grounds the AI chat
 - **`User.taste_profile_cache`** (`models.py`, `TEXT`, nullable) — the only column this feature owns. Stores the JSON signal profile: `schema_version`, `computed_at`, `rating_count_at_compute`, `top_genres`, `top_studios`, `fan_genre_clusters`, `era_lean_year`, `episode_fit_pref`, `dropped_traits`, `loved_examples` (max 5), `dropped_or_low_examples` (max 3), `currently_watching` (max 3), `watchlist_planning_ids` (max 20). Lazy invalidation in `get_signal_profile`: recompute and rewrite when the cache is missing/unparseable, the stored `schema_version` ≠ `SIGNAL_PROFILE_SCHEMA_VERSION`, or the user's current rating count differs from `rating_count_at_compute`.
 - **Read dependencies:** `Rating`, `FanGenreVote`, `WatchlistEntry`, `Anime` (`studio`, `year`, `episodes`, `api_score`, `popularity`), `Genre` / `anime_genres`, plus the `Anime.get_fan_genres()` and `Anime.get_community_score()` aggregates.
 - **Client state:** React Query cache under key `["recommendations"]`; no Zustand store of its own (reads `useAuth` and `useNsfw`).
-- There is **no recommendation-feedback table** (no likes, dismissals, or impressions are persisted).
+- Guide reply ratings are stored separately from the For You ranking signals.
 
 ### Configuration
 
@@ -927,7 +927,7 @@ No dedicated environment variables. Tuning constants in code:
 
 ### Edge cases & limits
 
-- **No explicit feedback signals.** Despite the engine's name, there are no like/dismiss endpoints or UI anywhere in the code — signal collection is entirely implicit (ratings, fan-genre votes, watchlist status changes). The spec explicitly defers rejection-feedback re-scoring to a later phase (§12).
+- **Ranking inputs.** For You uses anime ratings, fan-genre votes and watchlist activity to rank titles. Feedback on a Guide reply describes the quality of that exchange.
 - **`"planning"` status mismatch (dead signal).** `routes/rec_signals.py` queries `WatchlistEntry.status == "planning"`, but the app only ever writes statuses from `models.WATCH_STATUSES = ["watching", "completed", "plan_to_watch", "dropped", "on_hold"]`. `watchlist_planning_ids` is therefore always empty: the +5 `watchlist_coherence` bonus and the "already in your planning list" reason never fire in practice. `plan_to_watch` entries do correctly remain in the candidate pool (only the other four statuses are excluded).
 - **Cold start.** Zero ratings → popular fallback feed on For You; in chat, an empty profile is used with a larger 80-candidate set where `surprise_bonus` and genre keywords dominate.
 - **NSFW nuances.** `/for-me` passes `include_nsfw=False` into `score_candidates`, but `maybe_exclude_nsfw` reads the live `?include_nsfw=true` request arg itself, so the global frontend toggle still reveals Ecchi; Hentai stays blocked. If a caller ever passed `include_nsfw=True` to `score_candidates`, *no* NSFW filter would be applied at all (the in-code comment claims Hentai stays excluded, but the code skips `maybe_exclude_nsfw` entirely) — currently no caller does. `/onboarding` applies no NSFW filtering at all.
@@ -951,8 +951,9 @@ The assistant's replies are post-processed on the server: bold `**Title**` menti
 1. Open `/chat` from **More → AI guide**. Guests can ask for recommendations, and signed-in users can get suggestions based on their library.
 2. Send a question or select a suggested reply. The Guide shows the pending message while it waits for the provider.
 3. The server combines the recommendation prompt, prior conversation and any available personal context. It can use catalog tools for up to five rounds before returning a reply.
-4. Resolved titles appear as cards that link to their detail pages. The latest assistant reply can include suggested follow-up actions.
-5. A failed message offers a retry. A provider outage displays a dedicated offline notice.
+4. Open a recommendation card to see the anime, then choose **Back to chat** at the top left to return to the same conversation. Your unsent message and feedback drafts stay in place. The latest assistant reply can include suggested follow-up actions.
+5. Select a thumbs-up or thumbs-down under a Guide reply to save a rating. Choose any reasons that apply and optionally add a comment of up to 2,000 characters. While the conversation is open, you can edit your feedback or select **Remove feedback** to clear your vote and any details. You can then rate the reply again.
+6. A failed message offers a retry. A provider outage displays a dedicated offline notice.
 
 ### Frontend
 
@@ -963,13 +964,15 @@ The assistant's replies are post-processed on the server: bold `**Title**` menti
 - `frontend/src/types/models.ts` / `frontend/src/types/api.ts` — `ChatAnimeRef`, `ChatMessage`, `ChatResponse`, `ChatRequest` types.
 - Route registration: `frontend/src/routes.tsx` lazily loads `ChatPage` at path `chat` under the `AppShell` layout. There is no auth guard on the route.
 
-Guide conversations live in React state and reset when the account changes or the page unmounts.
+Guide conversations stay mounted while you browse anime details in the same tab. Switching accounts, leaving this part of the app or reloading the page starts a fresh conversation.
 
 ### Backend
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/chat/message` | Optional JWT | Main chat turn: runs the tool loop, returns `response`, `suggested_anime`, `suggested_actions`, `stop_reason`. |
+| POST | `/api/chat/message` | Optional JWT | Returns the Guide reply, recommendation cards and follow-up actions. Completed model replies include a signed `feedback_token`. |
+| PUT | `/api/chat/feedback` | Reply token, plus the same account for signed-in replies | Saves the rating, reasons and comment. Edits update the same record. |
+| DELETE | `/api/chat/feedback` | Reply token, plus the same account for signed-in replies | Removes the reply’s entire feedback record. Returns 204 even if already removed. |
 | GET | `/api/chat/quick-recommend` | JWT required | One-shot "recommend me one anime" reply (`response` text only). Currently unused by the frontend. |
 
 Blueprint: `chatbot_bp` in `routes/chatbot.py`, registered in `app.py` with prefix `/api/chat`.
@@ -978,6 +981,7 @@ Blueprint: `chatbot_bp` in `routes/chatbot.py`, registered in `app.py` with pref
 
 - The endpoint accepts a required `message` and prior `conversation` (or legacy `history`). Only user and assistant roles are accepted from the client. The server appends the current user message to the completed history.
 - `build_system_prompt` supplies the recommendation mission and shared system prompt. The server uses the recommendation mode for all requests and appends the authenticated user ID when available.
+- For requests like “something like Steins Gate,” Bingery resolves the catalog title across its English, Japanese and romanized names, including punctuation variants. The reference appears as a **Based on** link. The reply and recommendation cards use titles returned by the similarity lookup. If the model suggests the reference itself, the Guide can build its answer from the ranked matches and their shared tags.
 - **Grounding (authenticated `recommend` mode only):** `build_llm_context` (`routes/chat_context.py`) is appended as a `# CONTEXT JSON` block. It contains the user's cached signal profile (cache-only fields stripped) and a `candidates` array of pre-scored anime — 40 normally, 80 for cold-start users with zero ratings. After generation, resolved card refs are filtered to that candidate id set, so even if the model names something outside the list it never surfaces as a card.
 - **Tool loop:** up to `MAX_TOOL_LOOPS = 5` provider round-trips. Tool calls are executed by `execute_tool` in `routes/chatbot_tools.py` and fed back as `tool`-role messages. Exhausting the loop returns a friendly "ask a narrower question" reply with `stop_reason: "loop_limit"` (HTTP 200).
 - **Card extraction:** the model's hallucination-prone `[ANIME_ID:N]` markers are stripped and ignored; instead each `**Title**` is resolved via `_resolve_title` (case-insensitive exact match on `title`/`title_english`, then `ilike` substring fallback, ordered by `api_score` desc). Anime tagged Hentai *or* Ecchi are unconditionally excluded from cards regardless of the user's NSFW toggle (the toggle governs list views, not chat cards).
@@ -1011,7 +1015,7 @@ Both providers implement `stream()` (Anthropic via `client.messages.stream(...).
 
 #### Token budgeting
 
-Coarse, not adaptive: every provider call uses the default `max_tokens = 2048` output cap (Anthropic `max_tokens`, Ollama `options.num_predict`). Input size is bounded indirectly — the grounding candidate list is capped at 40/80 entries, tool results clamp their own limits (20 DB rows, 100 watchlist rows, 300-char synopses), and the system prompt enforces an ~80-word reply. The full conversation history is re-sent every turn with no trimming or token counting. Providers report `usage` (input/output token counts) on `AIResponse`, but the route does not surface it to the client. (`utils/tokens.py` is unrelated — it generates URL-safe share tokens.)
+Coarse, not adaptive: every provider call uses the default `max_tokens = 2048` output cap (Anthropic `max_tokens`, Ollama `options.num_predict`). Input size is bounded indirectly — the grounding candidate list is capped at 40/80 entries, tool results clamp their own limits (20 DB rows, 100 watchlist rows, 300-char synopses), and the system prompt asks for replies of up to 100 words. The full conversation history is re-sent every turn with no trimming or token counting. Providers report `usage` (input/output token counts) on `AIResponse`, but the route does not surface it to the client. (`utils/tokens.py` is unrelated — it generates URL-safe share tokens.)
 
 ### Data model
 
@@ -1020,6 +1024,8 @@ Conversation history lives in the client. The server replays completed turns wit
 - `anime` (+ `genres`, `anime_genres`, fan-genre data) — title resolution, tool searches, candidate scoring.
 - `ratings`, `watchlist_entries`, `fan_genre_votes` — taste profile and signal profile inputs.
 - `users.taste_profile_cache` — JSON cache of the signal profile written by `get_signal_profile` (`routes/rec_signals.py`); lazily invalidated when `schema_version` or the user's rating count changes.
+
+When a user rates a reply, Bingery saves the prompt, Guide reply, provider and model alongside the feedback. Signed-in ratings are linked to the account. Each completed model reply has its own signed feedback token, so even identical answers can be rated independently.
 
 ### Configuration
 
@@ -1049,7 +1055,7 @@ Conversation history lives in the client. The server replays completed turns wit
 - **Anonymous users:** chat works without a JWT, but the user-library tools return `{"error": "User not logged in"}` and no grounding context is attached.
 - **Pills:** capped at 5, each ≤ 40 chars; the heuristic fallback only triggers on replies ending in `?` containing "or", and bails unless it extracts 2–5 clean choices. Pills render only on the latest assistant turn and disable while a request is in flight.
 - **Cards:** the UI renders at most 6 per turn (`slice(0, 6)`); the system prompt caps the model at 3 per reply.
-- **No persistence / no streaming:** conversations are not stored server-side, and replies arrive as a single blocking JSON response; history grows unbounded within a session since no trimming is applied.
+- **Conversation lifetime.** The chat history lasts for the current page session. Rated exchanges remain in the database until you remove their feedback. Each reply arrives in a single JSON response.
 - **Ollama specifics:** 502/503/504 from the gateway and connection/timeout errors all surface as the friendly offline state; non-native-tool models get one prompt-based fallback attempt per call, which supports only a single tool invocation per turn.
 
 ---
@@ -1171,7 +1177,7 @@ Client state: React Query caches `["dub-reports", <status|"all">]` and `["anime-
 ### Navigation
 
 - **Discover**, **Schedule**, **Watchlist** and **For you** appear in the desktop header and the mobile bottom bar. The mobile header also provides a shortcut to the catalog search.
-- **More** holds Seasonal, Collections, AI guide, Compare, Stats and Activity. It also contains account and content-visibility controls. Authorized owners have access to the waitlist management page.
+- The header shows Seasonal, Collections, AI guide, Compare, Stats and Activity as individual links when there is room. Compact headers and mobile navigation place them under **More**. The signed-in avatar opens account and content-visibility controls. Owners can also reach waitlist management there.
 - The desktop navigation starts at 768 px. The mobile bar respects device safe areas and reserves space below the page content.
 
 ### Dialogs and shared components
@@ -1250,7 +1256,7 @@ Error handlers: 404 on `/api/*` paths returns JSON `{"error": "Not found."}`; 40
 | GET | `/api/anilist/anime/<anilist_id>` | None | Live AniList details for one title. 502 on failure. |
 | GET | `/api/anilist/trending?per_page=` | None | Trending straight from AniList (`per_page` clamped 1–50). |
 | GET | `/api/anilist/seasonal?year=&season=&per_page=` | None | Season listing from AniList; 400 unless `year` is int and `season` ∈ WINTER/SPRING/SUMMER/FALL. |
-| POST | `/api/anilist/sync` | `X-Admin-Secret` header | On-demand DB sync. Body `{mode, pages, query?, season?, year?}`; modes `popular|top|trending|seasonal|search`; `pages` clamped 1–10. 503 if `ADMIN_SYNC_SECRET` unset, 401 on mismatch, 502 on sync failure. Runs synchronously inside the request. |
+| POST | `/api/anilist/sync` | `X-Admin-Secret` header | Catalog modes `popular`, `top`, `trending`, `seasonal`, and `search` accept 1–10 pages. Send `{"mode":"calendar"}` to import published broadcast dates or `{"mode":"window"}` to refresh shows with existing episode dates near today. Returns 503 if the secret is unset, 401 on mismatch, and 502 on sync failure. |
 | POST | `/api/admin/sync-dub-sources` | `X-Admin-Secret` header | In-process dub refresh: Crunchyroll RSS ingest + AnimeSchedule.net ingest + synthetic dub seed reproject (`seed_dub_schedule.main(["--overwrite", "--top", "1500"])`), plus a telemetry snapshot. Per-source errors are caught and reported in the JSON body rather than failing the whole run. 503/401 as above. |
 
 Both admin-gated endpoints compare secrets with `hmac.compare_digest` (constant-time).
@@ -1274,7 +1280,7 @@ Both admin-gated endpoints compare secrets with `hmac.compare_digest` (constant-
 
 #### Scheduled jobs
 
-- `.github/workflows/refresh-schedule.yml` runs daily at 06:00 UTC and supports manual runs. It wakes Fly, refreshes AniList schedule-window statuses, refreshes seasonal data on Sundays and syncs dub sources. The workflow records stage failures and audits the schedule against external sources afterward.
+- `.github/workflows/refresh-schedule.yml` runs daily at 06:00 UTC and supports manual runs. It imports published AniList broadcast dates for the previous, current and following weeks, including releases for shows missing from the catalog. It also refreshes the status of titles with existing episode rows, refreshes seasonal metadata on Sundays, syncs dub sources, and audits the result. Run `python sync_anilist.py --calendar` to refresh broadcast dates in a local checkout.
 - **Retired: Render crons** (removed 2026-07-10 along with `render.yaml`): the weekly AniList resync, 6-hourly Crunchyroll RSS, and daily AnimeSchedule jobs ran against a separate Render Postgres the Fly app never read. Their replacements live in the GH Actions workflow above (daily window status refresh, Sunday seasonal pull, daily dub sync via admin endpoints).
 
 ### Data model

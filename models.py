@@ -95,6 +95,28 @@ class User(db.Model):
         return data
 
 
+class ChatFeedback(db.Model):
+    """The prompt and the Guide reply a viewer chose to rate."""
+
+    __tablename__ = "chat_feedback"
+    __table_args__ = (
+        db.CheckConstraint("rating IN ('like', 'dislike')", name="ck_chat_feedback_rating"),
+    )
+
+    response_id = db.Column(db.String(32), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    provider = db.Column(db.String(32), nullable=False)
+    model = db.Column(db.Text, nullable=True)
+    prompt = db.Column(db.Text, nullable=False)
+    response = db.Column(db.Text, nullable=False)
+    response_context = db.Column(db.JSON, nullable=False)
+    rating = db.Column(db.String(7), nullable=False)
+    reasons = db.Column(db.JSON, nullable=False)
+    comment = db.Column(db.String(2000), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False)
+    updated_at = db.Column(db.DateTime, nullable=False)
+
+
 # ─── PendingSignup (awaiting email verification) ───────────────────────────
 
 class PendingSignup(db.Model):

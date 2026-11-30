@@ -77,10 +77,13 @@ class AIProvider(Protocol):
     ) -> Iterator[str]: ...
 
 
+def get_provider_name() -> str:
+    return (os.getenv("AI_PROVIDER") or "anthropic").strip().lower()
+
+
 def get_provider() -> AIProvider:
     """Return an `AIProvider` selected by the `AI_PROVIDER` env var."""
-    name = (os.getenv("AI_PROVIDER") or "anthropic").strip().lower()
-
+    name = get_provider_name()
     if name == "anthropic":
         from utils.ai_providers.anthropic_provider import AnthropicProvider
         return AnthropicProvider()
