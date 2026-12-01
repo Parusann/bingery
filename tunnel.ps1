@@ -12,13 +12,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $App = 'bingery'
-$CloudflaredExe = Join-Path $HOME '.cloudflared\cloudflared.exe'
 $FlyctlExe = Join-Path $HOME '.fly\bin\flyctl.exe'
 $RelayScript = Join-Path $PSScriptRoot 'bingery_ollama_relay.py'
 $RelayUrl = 'http://127.0.0.1:11435'
 $StateDir = Join-Path $env:LOCALAPPDATA 'Bingery\tunnel'
 $StatePath = Join-Path $StateDir 'state.json'
-$Log = Join-Path $StateDir 'cloudflared.log'
+$WireproxyExe = Join-Path $StateDir 'wireproxy.exe'
+$PeerConfig = Join-Path $StateDir 'peer.conf'
+$ProxyConfig = Join-Path $StateDir 'wireproxy.conf'
+$Log = Join-Path $StateDir 'wireproxy.log'
 
 function Get-TunnelState {
   if (Test-Path -LiteralPath $StatePath) {
@@ -71,6 +73,19 @@ function Test-AuthenticationGate([string]$Url) {
   return $false
 }
 
+function Test-FlyChatGate([string]$Url) {
+  # Probe from the production network. This machine has no system-wide VPN.
+  $probe = "curl -g -s -o /dev/null -w %{http_code} --connect-timeout 3 --max-time 5 -X POST $Url/api/chat"
+  $previousPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $code = & $FlyctlExe ssh console --app $App -C $probe 2>$null
+    return $LASTEXITCODE -eq 0 -and ($code -join '').Trim() -eq '401'
+  } finally {
+    $ErrorActionPreference = $previousPreference
+  }
+}
+
 if ($Status) {
   $state = Get-TunnelState
   $edge = Get-OwnedProcess $state.Edge
@@ -99,14 +114,21 @@ try {
     Write-Host 'Bingery tunnel stopped.'
     return
   }
-  if ($state.Ready -and (Get-OwnedProcess $state.Edge) -and (Get-OwnedProcess $state.Relay) -and (Test-AuthenticationGate $state.Url)) {
+  if ($state.Ready -and $state.Edge.Name -eq 'wireproxy' -and (Get-OwnedProcess $state.Edge) -and (Get-OwnedProcess $state.Relay) -and (Test-FlyChatGate $state.Url)) {
     Write-Host 'Bingery tunnel is already running.'
     return
   }
   if (!(Test-Ollama)) { throw 'Start Ollama before starting the Bingery tunnel.' }
-  foreach ($file in @($CloudflaredExe, $FlyctlExe, $RelayScript)) {
+  foreach ($file in @($WireproxyExe, $PeerConfig, $FlyctlExe, $RelayScript)) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing required file: $file" }
   }
+  $addressSetting = Select-String -LiteralPath $PeerConfig -Pattern '^\s*Address\s*=\s*([^/\s,]+)' | Select-Object -First 1
+  $address = $null
+  if (!$addressSetting -or ![Net.IPAddress]::TryParse($addressSetting.Matches[0].Groups[1].Value, [ref]$address) -or
+      $address.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetworkV6) {
+    throw 'The Fly WireGuard peer configuration must contain its assigned IPv6 address.'
+  }
+  $privateUrl = 'http://[' + $address.ToString() + ']:11435'
   $pythonExe = (& python -c 'import sys;print(sys.executable)').Trim()
   if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $pythonExe -PathType Leaf)) { throw 'Python 3 is required.' }
   $model = & $FlyctlExe ssh console --app $App -C 'printenv OLLAMA_MODEL'
@@ -115,7 +137,7 @@ try {
   }
   [void][IO.Directory]::CreateDirectory($StateDir)
   Stop-OwnedProcesses $state
-  $state = @{ Edge = $null; Relay = $null; Url = $null; Ready = $false }
+  $state = @{ Edge = $null; Relay = $null; Url = $privateUrl; Ready = $false }
   Save-TunnelState $state
   if (Get-NetTCPConnection -LocalPort 11435 -State Listen -ErrorAction SilentlyContinue) {
     throw 'Port 11435 is occupied. The process using it was left running.'
@@ -142,16 +164,20 @@ try {
       Start-Sleep -Milliseconds 300
     }
     if ($relay.HasExited -or !(Test-AuthenticationGate $RelayUrl)) { throw 'Authenticated chat relay did not start.' }
-    $edge = Start-Process -FilePath $CloudflaredExe -ArgumentList @('tunnel','--url',$RelayUrl) -WindowStyle Hidden -RedirectStandardError $Log -PassThru
+    # The private key stays in the existing Fly-generated peer file. This
+    # listener only forwards to the chat relay on the local loopback address.
+    @('WGConfig = peer.conf', '', '[TCPServerTunnel]', 'ListenPort = 11435', 'Target = 127.0.0.1:11435') |
+      Set-Content -LiteralPath $ProxyConfig -Encoding ASCII
+    $edge = Start-Process -FilePath $WireproxyExe -ArgumentList @('-c','wireproxy.conf') -WorkingDirectory $StateDir -WindowStyle Hidden -RedirectStandardError $Log -PassThru
     $state.Edge = Get-ProcessRecord $edge
     Save-TunnelState $state
-    for ($i = 0; $i -lt 60 -and !$edge.HasExited; $i++) {
-      $match = Select-String -LiteralPath $Log -Pattern 'https://[\w-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1
-      if ($match) { $state.Url = $match.Matches[0].Value }
-      if ($state.Url -and (Test-AuthenticationGate $state.Url)) { break }
-      Start-Sleep -Seconds 1
+    $reachable = $false
+    for ($i = 0; $i -lt 6 -and !$edge.HasExited; $i++) {
+      $reachable = Test-FlyChatGate $privateUrl
+      if ($reachable) { break }
+      Start-Sleep -Seconds 2
     }
-    if ($edge.HasExited -or !$state.Url -or !(Test-AuthenticationGate $state.Url)) { throw "Public chat relay is unavailable. Check $Log." }
+    if ($edge.HasExited -or !$reachable) { throw "Fly could not reach the private chat relay. Check $Log." }
     $headers = @{ Authorization = "Bearer $bearer" } | ConvertTo-Json -Compress
     $settings = "OLLAMA_BASE_URL=$($state.Url)" + [Environment]::NewLine + "OLLAMA_EXTRA_HEADERS='$headers'"
     Write-Host 'Connecting the production guide to the authenticated chat relay...'

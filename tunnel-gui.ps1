@@ -258,7 +258,7 @@ $timer.Add_Tick({
 $timer.Start()
 
 # Initial state
-Add-Log 'Ready. "Start tunnel" brings the home Ollama path online and syncs the Fly secret.'
+Add-Log 'Ready. "Start tunnel" connects the Guide to Ollama over the private Fly network.'
 Update-Ui
 
 # Clean up on close
