@@ -1,6 +1,5 @@
 import { ArrowRight, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
-import starGaze from "@/assets/star-gaze.svg";
 import { LandingHills } from "./LandingHills";
 import { LandingRecommendation, TopRatedRail } from "./LandingRecommendations";
 import { LandingSections } from "./LandingSections";
@@ -16,7 +15,7 @@ export function LandingPage() {
           <div className="landing-stage landing-hero-grid">
             <div className="landing-intro">
               <div className="landing-brand" role="img" aria-label="Bingery">
-                <img src={starGaze} alt="" width={96} height={96} />
+                <img src="/star-gaze.svg" alt="" width={96} height={96} />
                 <span className="landing-wordmark"><span>B</span>ingery</span>
               </div>
               <p className="landing-tagline">Anime · <span>quietly</span> curated</p>

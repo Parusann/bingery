@@ -27,12 +27,7 @@ def list_anime():
 
     # Search by title
     if search:
-        query = query.filter(
-            db.or_(
-                Anime.title.icontains(search, autoescape=True),
-                Anime.title_english.icontains(search, autoescape=True),
-            )
-        )
+        query = query.filter(Anime.title_matches(search))
 
     genre_matches = []
     if genres:

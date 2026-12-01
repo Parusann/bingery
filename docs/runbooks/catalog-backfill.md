@@ -1,28 +1,23 @@
-# Catalog backfill runbook
+# Catalog backfill
 
-The catalog sync chunks AniList by `seasonYear`, so titles with
-`seasonYear: null` (typically ONA / donghua) are not reached by the normal
-`--full` sync. Use these tools to add them.
+The production catalog lives on the Fly volume at `/data/bingery.db`. Deploying the application preserves that database. The daily broadcast import covers upcoming releases. The seasonal sync alone misses some international series, specials and streaming originals.
 
-## Add specific titles now (targeted, cheap)
+## Manual coverage pass
 
-    python sync_anilist.py --ids 137667 156092
+Download the published [cedya77 2026-47 JSONL](https://github.com/cedya77/anime-offline-database/releases/tag/2026-47) and [athanasso 2026-48 minified JSON](https://github.com/athanasso/anime-offline-database/releases/tag/2026-48) releases. Compare their SHA-256 digests with the release assets. Build the compact transfer file on a workstation.
 
-(137667 = Lord of Mysteries, 156092 = To Be Hero X. Find any title's id from
-its AniList URL, e.g. anilist.co/anime/137667.)
+```sh
+python scripts/backfill_catalog.py prepare anime-offline-database.jsonl anime-offline-database-minified.json --out catalog.jsonl.gz
+```
 
-## Backfill the whole orphan category (broad sweep)
+Run the importer against an existing, initialized Bingery SQLite database. Omitting `--apply` previews the operation in a temporary local copy.
 
-    python sync_anilist.py --all-orphan-formats
+```sh
+python scripts/backfill_catalog.py import catalog.jsonl.gz --database /data/bingery.db --apply --export-changes /data/catalog-attribution/open-data.jsonl.gz
+```
 
-Covers SPECIAL / OVA / ONA / MUSIC / TV_SHORT, including seasonYear-null
-entries. Heavier (many pages, AniList rate limits). Run it manually when
-coverage gaps appear — there is no recurring orphan job (the Render crons
-that used to run it were retired 2026-07-10; new-season TV titles arrive via
-the weekly seasonal pull in `.github/workflows/refresh-schedule.yml`).
+The importer resolves stable title identifiers across providers. It commits in short batches, keeps existing watchlist IDs and catalog fields, and adds missing provider IDs and search aliases. It reports explicit entries, conflicting identifiers, possible duplicate editions and titles without content classifications separately. A repeated run resumes from the committed records. The public download is rebuilt from committed catalog contributions and contains only source-derived fields.
 
-## Per deployment
-- **Fly** (SQLite shipped once, no cron): there is no recurring sync on Fly. To
-  add titles, either run a command above against the database Fly serves and
-  redeploy, or add a scheduled machine that runs the orphan-catcher. Until then
-  Fly's catalog only changes when the DB is re-shipped.
+New records use the source's release data and known genres. Where available, the catalog score is the source's arithmetic mean on its 1–10 scale. An English alias matching the Anime-Planet title slug can serve as the English display name. Matching terms from Bingery's existing tag vocabulary receive a uniform recommendation weight of 50. The source supplies the presence of the tag, not a relevance rank.
+
+For a specific verified AniList ID, use `python sync_anilist.py --ids 126403 156092 137667`. This fetches full title metadata, including the synopsis, posters and seasonal release data when available. Run it in the environment that owns the target database.

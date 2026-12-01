@@ -175,6 +175,14 @@ class Waitlist(db.Model):
 
 # ─── Anime ───────────────────────────────────────────────────────────────────
 
+class AnimeTitleAlias(db.Model):
+    """Verified alternate names keyed to the same watchlist and detail record."""
+    __tablename__ = "anime_title_alias"
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    title = db.Column(db.String(300), primary_key=True)
+    __table_args__ = (db.Index("ix_anime_title_alias_lower", db.func.lower(title)),)
+
+
 class Anime(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     mal_id = db.Column(db.Integer, unique=True, nullable=True, index=True)
@@ -205,8 +213,22 @@ class Anime(db.Model):
 
     # Relationships
     official_genres = db.relationship("Genre", secondary=anime_genres, backref="anime_list")
+    title_aliases = db.relationship("AnimeTitleAlias", cascade="all, delete-orphan")
     ratings = db.relationship("Rating", backref="anime", lazy="dynamic")
     fan_genre_votes = db.relationship("FanGenreVote", backref="anime", lazy="dynamic")
+
+    @classmethod
+    def title_matches(cls, text):
+        """Literal substring matching across display, native and alternate names."""
+        aliases = db.select(AnimeTitleAlias.anime_id).where(
+            AnimeTitleAlias.title.icontains(text, autoescape=True)
+        )
+        return db.or_(
+            cls.title.icontains(text, autoescape=True),
+            cls.title_english.icontains(text, autoescape=True),
+            cls.title_japanese.icontains(text, autoescape=True),
+            cls.id.in_(aliases),
+        )
 
     def get_community_score(self):
         """Average score from Bingery users (1-10 scale)."""

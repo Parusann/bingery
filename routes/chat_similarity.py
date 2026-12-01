@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from models import Anime, db
+from models import Anime, AnimeTitleAlias, db
 from utils.nsfw import HARD_BLOCKED_GENRES, SOFT_BLOCKED_GENRES
 
 
@@ -23,15 +23,23 @@ def local_reference(text, *, allow_trailing_words=False):
         return exact
 
     keys = {title_key(text)}
+    spellings = [text]
     if allow_trailing_words:
         # Allow "title but shorter" without silently turning an unknown title
         # into a different, shorter one that happens to share its first word.
         for suffix in re.finditer(r"[,!?]|\s+(?:but|with|without|please|preferably|except|that|and)\b", text[:360], re.I):
             keys.add(title_key(text[:suffix.start()]))
+            spellings.append(text[:suffix.start()].strip())
+    for spelling in sorted(set(spellings), key=len, reverse=True):
+        alias_match = (Anime.query.join(AnimeTitleAlias)
+                       .filter(db.func.lower(AnimeTitleAlias.title) == spelling.lower())
+                       .order_by(Anime.popularity.desc().nullslast(), Anime.id).first())
+        if alias_match:
+            return alias_match
     keys.discard("")
     best_id, best_length = None, 0
     rows = db.session.query(Anime.id, *aliases).order_by(Anime.popularity.desc().nullslast(), Anime.id)
-    for anime_id, *names in rows:
+    for anime_id, *names in rows.yield_per(500):
         for name in names:
             key = title_key(name)
             if len(key) > best_length and key in keys:

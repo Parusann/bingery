@@ -146,6 +146,8 @@
 }
 .catalog-pagination button:hover:enabled { border-color: theme(colors.amber); }
 .catalog-pagination button:disabled { opacity: .45; cursor: not-allowed; }
+.catalog-attribution { margin-top: 2.25rem; color: theme(colors.mute); font-size: .78rem; line-height: 1.7; }
+.catalog-attribution a { text-decoration: underline; text-underline-offset: .18em; }
 @media (min-width: 38rem) { .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem 1rem; } }
 @media (min-width: 53rem) { .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 69rem) { .catalog-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2rem 1.25rem; } }

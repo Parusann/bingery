@@ -1,6 +1,5 @@
 import { Search } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import starGaze from "@/assets/star-gaze.svg";
 import { LandingSound } from "@/features/landing/LandingSound";
 import { useAuth } from "@/stores/auth";
 import { NavBar, type NavigationProps } from "./NavBar";
@@ -16,7 +15,7 @@ export function Header({ accountOpen, onOpenAccount, ...navigation }: Navigation
     <header className={pathname === "/" ? "site-header home-header" : "site-header"}>
       <div className="header-inner mx-auto flex h-14 md:h-16 items-center gap-4 px-4 md:px-6">
         <Link to="/" aria-label="Bingery — home" className="brand-wordmark">
-          <img src={starGaze} alt="" width={32} height={32} className="brand-mark" />
+          <img src="/star-gaze.svg" alt="" width={32} height={32} className="brand-mark" />
           Bingery
         </Link>
         <div className="header-nav-slot hidden md:block"><NavBar {...navigation} /></div>

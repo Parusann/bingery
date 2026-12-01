@@ -4,6 +4,7 @@ import json
 from models import db, Anime, Rating, FanGenreVote, Genre, anime_genres
 from routes.recommend import build_taste_profile
 from routes.chat_similarity import local_reference
+from utils.nsfw import exclude_hard_blocked, exclude_soft_blocked
 
 
 BINGERY_SYSTEM = """You are Bingery's anime guide. Help the viewer decide what to watch next.
@@ -53,12 +54,7 @@ def _resolve_seed_anime(title):
     seed = local_reference(title)
     if not seed:
         seed = (
-            Anime.query.filter(
-                db.or_(
-                    Anime.title.ilike(f"%{title}%"),
-                    Anime.title_english.ilike(f"%{title}%"),
-                )
-            )
+            Anime.query.filter(Anime.title_matches(title))
             .order_by(Anime.popularity.desc().nullslast())
             .first()
         )
@@ -151,14 +147,12 @@ def execute_tool(tool_name, tool_input, user_id=None):
         })
 
     if tool_name == "search_anime_database":
-        query = Anime.query
+        query = exclude_soft_blocked(exclude_hard_blocked(Anime.query))
         # Argument names must match the ToolSchema in utils/ai_tools.py —
         # that's the contract the model writes calls against.
         if tool_input.get("title"):
             q = tool_input["title"]
-            query = query.filter(
-                db.or_(Anime.title.ilike(f"%{q}%"), Anime.title_english.ilike(f"%{q}%"))
-            )
+            query = query.filter(Anime.title_matches(q))
         if tool_input.get("genre"):
             query = query.join(anime_genres).join(Genre).filter(Genre.name == tool_input["genre"])
         if tool_input.get("min_score"):

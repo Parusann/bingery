@@ -118,6 +118,14 @@ export function DiscoverPage() {
           </nav>
         )}
       </section>
+      <footer className="catalog-attribution">
+        Supplemental metadata from the <a href="https://github.com/manami-project/anime-offline-database">Anime Offline Database</a>
+        {" and its "}<a href="https://github.com/cedya77/anime-offline-database">cedya77</a>
+        {" and "}<a href="https://github.com/athanasso/anime-offline-database">athanasso</a> editions.
+        {" "}<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>
+        {" · "}<a href="https://opendatacommons.org/licenses/dbcl/1-0/">DbCL 1.0</a>
+        {" · "}<a href="/api/catalog/open-data.jsonl.gz" download>Download catalog additions</a>
+      </footer>
     </div>
   );
 }

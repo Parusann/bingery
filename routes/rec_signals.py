@@ -11,12 +11,13 @@ See docs/superpowers/specs/2026-05-21-chat-rec-engine-design.md.
 """
 
 import json
+import heapq
 import math
 from datetime import datetime, timezone
 from collections import Counter
 
 from sqlalchemy import func
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload
 
 from models import db, User, Anime, Rating, FanGenreVote, WatchlistEntry, Genre, anime_genres
 from utils.nsfw import (
@@ -383,7 +384,11 @@ def score_candidates(user_id, signal_profile, limit=40, include_nsfw=False):
 
     # Eager-load official_genres so the per-candidate `a.official_genres`
     # access below doesn't fire a query each (N+1 over the whole catalog).
-    candidates_raw = query.options(selectinload(Anime.official_genres)).all()
+    candidates_raw = query.options(
+        load_only(Anime.id, Anime.title, Anime.studio, Anime.api_score, Anime.year,
+                  Anime.episodes, Anime.image_url),
+        selectinload(Anime.official_genres),
+    ).order_by(Anime.id).yield_per(300)
 
     # Top-100 popular IDs for surprise_bonus
     top_100_ids = {
@@ -417,8 +422,7 @@ def score_candidates(user_id, signal_profile, limit=40, include_nsfw=False):
         pairs.sort(key=lambda p: p[1], reverse=True)  # match get_fan_genres order
         fan_tags_by_anime[aid] = [t for t, _ in pairs[:5]]
 
-    scored = []
-    for a in candidates_raw:
+    def score(a):
         cand = {
             "id": a.id,
             "title": a.title,
@@ -430,10 +434,9 @@ def score_candidates(user_id, signal_profile, limit=40, include_nsfw=False):
             "episodes": a.episodes,
             "image_url": getattr(a, "image_url", None),
         }
-        scored.append(score_candidate(cand, signal_profile, top_100_ids))
+        return score_candidate(cand, signal_profile, top_100_ids)
 
-    scored.sort(key=lambda c: c["signals"]["total_score"], reverse=True)
-    return scored[:limit]
+    return heapq.nlargest(limit, map(score, candidates_raw), key=lambda c: c["signals"]["total_score"])
 
 
 def get_signal_profile(user_id):

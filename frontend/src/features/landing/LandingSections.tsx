@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Check, Compass, List, LockKeyhole, Star } from "lucide-react";
 import { Link } from "react-router-dom";
-import starGaze from "@/assets/star-gaze.svg";
 import { useAnimeList } from "@/hooks/useAnimeList";
 import { api, ApiError } from "@/lib/api";
 import { FAN_GENRES } from "@/lib/genres";
@@ -162,7 +161,7 @@ export function LandingSections() {
       {!user && <Waitlist />}
       <footer className="home-foot" role="contentinfo" aria-label="Bingery footer">
         <div>
-          <Link to="/" className="home-foot-brand"><img src={starGaze} alt="" width={22} height={22} />Bingery</Link>
+          <Link to="/" className="home-foot-brand"><img src="/star-gaze.svg" alt="" width={22} height={22} />Bingery</Link>
           <p>Made for anime, by people who watch too much. Quietly, on purpose.</p>
         </div>
         {footLinks.map(group => (

@@ -437,6 +437,7 @@ def test_run_format_sync_upserts_media(app):
         assert summary["format"] == "SPECIAL"
         assert summary["pages_processed"] == 1
         assert summary["media_processed"] == 3
+        db.session.remove()
         assert Anime.query.count() == 3
         # FakeFormatClient was called exactly once because hasNextPage=False.
         assert len(client.calls) == 1
@@ -667,4 +668,5 @@ def test_run_airing_sync_upserts_releasing(app):
         summary = run_airing_sync(client, max_pages=5, dry_run=False)
         assert summary["media_processed"] == 1
         assert client.calls == [1]
+        db.session.remove()
         assert Anime.query.filter_by(anilist_id=70001).count() == 1

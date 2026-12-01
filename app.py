@@ -124,6 +124,11 @@ def create_app(config_class=Config):
     def health():
         return jsonify({"status": "ok", "service": "bingery-api"}), 200
 
+    @app.get("/api/catalog/open-data.jsonl.gz")
+    def catalog_open_data():
+        return send_from_directory("/data/catalog-attribution", "open-data.jsonl.gz",
+                                   as_attachment=True, mimetype="application/gzip")
+
     # ── Serve frontend (SPA with fallback) ────────────────────────────────
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")

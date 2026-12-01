@@ -265,29 +265,28 @@ def get_similar_anime(anime_id):
     if not anime:
         return jsonify({"error": "Anime not found."}), 404
 
-    limit = min(request.args.get("limit", 8, type=int), 20)
+    limit = max(1, min(request.args.get("limit", 8, type=int), 20))
     genre_names = {g.name for g in anime.official_genres}
     fan_genres = {fg["genre"] for fg in anime.get_fan_genres()[:5]}
     all_tags = genre_names | fan_genres
 
-    candidates = (
-        maybe_exclude_nsfw(db.session.query(Anime).filter(Anime.id != anime_id))
-        .all()
-    )
-    scored = []
-    for c in candidates:
-        c_genres = {g.name for g in c.official_genres}
-        c_fan = {fg["genre"] for fg in c.get_fan_genres()[:5]}
-        c_tags = c_genres | c_fan
-        overlap = len(all_tags & c_tags)
-        if overlap > 0:
-            score = overlap * 10 + (c.api_score or 0)
-            scored.append((c, score))
-
-    scored.sort(key=lambda x: x[1], reverse=True)
+    official = db.select(anime_genres.c.anime_id, Genre.name.label("tag")).join(
+        Genre, Genre.id == anime_genres.c.genre_id).where(Genre.name.in_(all_tags))
+    votes = db.select(FanGenreVote.anime_id, FanGenreVote.genre_tag.label("tag"),
+                      func.row_number().over(
+                          partition_by=FanGenreVote.anime_id,
+                          order_by=(func.count().desc(), FanGenreVote.genre_tag),
+                      ).label("rank")).group_by(FanGenreVote.anime_id, FanGenreVote.genre_tag).subquery()
+    shared = official.union(db.select(votes.c.anime_id, votes.c.tag).where(
+        votes.c.rank <= 5, votes.c.tag.in_(all_tags))).subquery()
+    overlap = db.select(shared.c.anime_id, func.count().label("n")).group_by(shared.c.anime_id).subquery()
+    picks = (maybe_exclude_nsfw(Anime.query.join(overlap, overlap.c.anime_id == Anime.id))
+             .filter(Anime.id != anime_id)
+             .order_by((10 * overlap.c.n + func.coalesce(Anime.api_score, 0)).desc(), Anime.id)
+             .limit(limit).all())
 
     return jsonify({
-        "similar": [s[0].to_dict() for s in scored[:limit]],
+        "similar": [pick.to_dict() for pick in picks],
         "based_on": anime.to_dict(include_community=False),
     }), 200
 
@@ -307,7 +306,7 @@ def get_onboarding_anime():
 
     for genre_name in target_genres:
         anime = (
-            Anime.query
+            maybe_exclude_nsfw(Anime.query)
             .join(anime_genres).join(Genre)
             .filter(Genre.name == genre_name)
             .filter(Anime.api_score.isnot(None))

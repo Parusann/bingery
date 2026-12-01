@@ -157,6 +157,7 @@ ANIME_FRAGMENT = """
 fragment AnimeFields on Media {
   id
   idMal
+  synonyms
   title {
     romaji
     english
@@ -451,6 +452,7 @@ class AniListClient:
             "title": media["title"].get("romaji") or media["title"].get("english") or "Unknown",
             "title_english": media["title"].get("english"),
             "title_japanese": media["title"].get("native"),
+            "synonyms": media.get("synonyms") or [],
             "synopsis": description,
             # AniList is 0-100, we use 0-10. Null (unrated) stays None so a
             # re-sync never overwrites a real score (the upsert skips None).
@@ -662,7 +664,7 @@ def sync_anime_to_db(anime_data: dict) -> "Anime":
     Insert or update a single anime record from AniList data.
     Returns the Anime model instance.
     """
-    from models import db, Anime, Genre
+    from models import db, Anime, AnimeTitleAlias, Genre
 
     # Check if we already have this anime
     anime = None
@@ -730,6 +732,15 @@ def sync_anime_to_db(anime_data: dict) -> "Anime":
             source=anime_data.get("source"),
         )
         db.session.add(anime)
+
+    if anime_data.get("synonyms"):
+        known = {name.casefold() for name in (anime.title, anime.title_english, anime.title_japanese) if name}
+        known.update(alias.title.casefold() for alias in anime.title_aliases)
+        for synonym in anime_data["synonyms"]:
+            title = synonym.strip()
+            if 0 < len(title) <= 300 and title.casefold() not in known:
+                anime.title_aliases.append(AnimeTitleAlias(title=title))
+                known.add(title.casefold())
 
     # Sync official genres
     anime.official_genres.clear()

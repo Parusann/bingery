@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 import time
 
 ERA_SIGMA_YEARS = 8.0
@@ -172,11 +173,11 @@ def get_tag_index(force_refresh: bool = False) -> dict[int, dict[str, int]]:
     rows = (
         db.session.query(AnimeTag.anime_id, Tag.name, AnimeTag.rank)
         .join(Tag, Tag.id == AnimeTag.tag_id)
-        .all()
+        .yield_per(1000)
     )
     idx: dict[int, dict[str, int]] = {}
     for anime_id, name, rank in rows:
-        idx.setdefault(anime_id, {})[name] = rank
+        idx.setdefault(anime_id, {})[sys.intern(name)] = rank
 
     # IDF over the tagged population: idf = ln(N / df). A tag on every
     # tagged anime carries zero signal; rare tags dominate similarity.
@@ -289,7 +290,7 @@ def similar_to(
     franchise_network: pass True only where blocking on AniList is
     acceptable (the chat tool); page surfaces stay cache-only.
     """
-    from sqlalchemy.orm import selectinload
+    from sqlalchemy.orm import load_only, selectinload
 
     from models import Anime, Rating, WatchlistEntry, db
     from utils.nsfw import exclude_hard_blocked, exclude_soft_blocked
@@ -306,7 +307,11 @@ def similar_to(
     query = exclude_hard_blocked(query)
     if not include_nsfw:
         query = exclude_soft_blocked(query)
-    candidates = query.options(selectinload(Anime.official_genres)).all()
+    candidates = query.options(
+        load_only(Anime.id, Anime.anilist_id, Anime.title, Anime.studio, Anime.source,
+                  Anime.episodes, Anime.year, Anime.api_score),
+        selectinload(Anime.official_genres),
+    ).order_by(Anime.id).yield_per(300)
 
     excluded_user_ids: set[int] = set()
     plan_ids: set[int] = set()
@@ -337,13 +342,14 @@ def similar_to(
             .limit(100)
         }
 
-    scored, franchise = [], []
+    best_by_root, franchise_ids = {}, []
     for c in candidates:
         if c.id == seed.id:
             continue
-        if c.anilist_id in fam_anilist or title_root(c.title) == seed_root:
-            if c.id not in excluded_user_ids:
-                franchise.append(c)
+        root = title_root(c.title)
+        if c.anilist_id in fam_anilist or root == seed_root:
+            if c.id not in excluded_user_ids and len(franchise_ids) < 6:
+                franchise_ids.append(c.id)
             continue
         if c.id in excluded_user_ids:
             continue
@@ -366,13 +372,8 @@ def similar_to(
                 top_100_ids,
             )["signals"]["total_score"]
             s = 0.7 * s + 0.3 * personal
-        # Display the most IDENTIFYING shared tags, not the most common:
-        # idf x rank sinks near-universal tags like 'Male Protagonist'.
-        shared = sorted(
-            set(tag_index.get(seed.id, {})) & set(tag_index.get(c.id, {})),
-            key=lambda n: -(tag_idf.get(n, 1.0) * tag_index[c.id][n]),
-        )[:4]
-        scored.append((s, c, shared))
+        if root not in best_by_root or s > best_by_root[root][0]:
+            best_by_root[root] = (s, c.id)
 
     def _card(c):
         # include_community fires 3 queries per card (score, count, fan
@@ -383,30 +384,23 @@ def similar_to(
         )
         return d
 
-    scored.sort(key=lambda t: (-t[0], t[1].id))
-
-    # One slot per candidate franchise: don't spend two results on
-    # Other Show + Other Show II — keep the best-scoring entry per root.
-    picked: list = []
-    seen_roots: set[str] = set()
-    for s, c, shared in scored:
-        root = title_root(c.title)
-        if root in seen_roots:
-            continue
-        seen_roots.add(root)
-        picked.append((s, c, shared))
-        if len(picked) >= limit:
-            break
+    picked = sorted(best_by_root.values(), key=lambda pair: (-pair[0], pair[1]))[:limit]
+    ids = [aid for _, aid in picked] + franchise_ids
+    cards = {c.id: _card(c) for c in Anime.query.filter(Anime.id.in_(ids))
+             .options(selectinload(Anime.official_genres))}
+    def shared_tags(aid):
+        common = tag_index.get(seed.id, {}).keys() & tag_index.get(aid, {}).keys()
+        return sorted(common, key=lambda n: (-tag_idf.get(n, 1.0) * tag_index[aid][n], n))[:4]
 
     return {
         "similar": [
             {
-                **_card(c),
+                **cards[aid],
                 "match_score": round(s, 1),
-                "shared_tags": shared,
-                "in_plan_to_watch": c.id in plan_ids,
+                "shared_tags": shared_tags(aid),
+                "in_plan_to_watch": aid in plan_ids,
             }
-            for s, c, shared in picked
+            for s, aid in picked
         ],
-        "franchise": [_card(c) for c in franchise[:6]],
+        "franchise": [cards[aid] for aid in franchise_ids],
     }

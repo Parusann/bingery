@@ -320,6 +320,23 @@ ORPHAN_FORMATS = ("SPECIAL", "OVA", "ONA", "MUSIC", "TV_SHORT")
 MAX_PAGES_PER_FORMAT = 100
 
 
+def _sync_media_page(media_list, dry_run):
+    """Commit a completed page so CLI and scheduled runs survive teardown."""
+    from models import db
+
+    try:
+        episodes = sum(
+            process_media_entry(entry, dry_run=dry_run)["episodes_upserted"]
+            for entry in media_list
+        )
+        if not dry_run:
+            db.session.commit()
+        return episodes
+    except Exception:
+        db.session.rollback()
+        raise
+
+
 def run_format_sync(
     client,
     media_format: str,
@@ -367,15 +384,10 @@ def run_format_sync(
         last_page_info = page_info
         media_list = result["media"]
 
-        page_media_count = 0
-        page_episode_count = 0
-        for media in media_list:
-            summary = process_media_entry(media, dry_run=dry_run)
-            page_media_count += 1
-            page_episode_count += summary["episodes_upserted"]
+        page_episode_count = _sync_media_page(media_list, dry_run)
 
         pages_processed += 1
-        media_processed += page_media_count
+        media_processed += len(media_list)
         episodes_processed += page_episode_count
 
         if pages_processed % 10 == 0:
@@ -438,6 +450,8 @@ def sync_ids(client, ids, dry_run=False) -> dict:
         f"dry_run={dry_run}"
     )
     return {"requested": requested, "synced": synced, "failed": failed}
+
+
 def run_airing_sync(
     client,
     *,
@@ -476,10 +490,8 @@ def run_airing_sync(
         page_info = result["page_info"]
         last_page_info = page_info
 
-        for media in result["media"]:
-            summary = process_media_entry(media, dry_run=dry_run)
-            media_processed += 1
-            episodes_processed += summary["episodes_upserted"]
+        episodes_processed += _sync_media_page(result["media"], dry_run)
+        media_processed += len(result["media"])
 
         pages_processed += 1
 

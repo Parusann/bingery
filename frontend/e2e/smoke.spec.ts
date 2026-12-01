@@ -1,5 +1,16 @@
 import { test, expect } from "@playwright/test";
 
+test("the browser tab shows Bingery's title and Star Gaze mark on a deep link", async ({ page }) => {
+  await page.goto("/discover");
+  await expect(page).toHaveTitle("Bingery — Anime Discovery");
+  const icon = page.locator('link[rel="icon"][type="image/svg+xml"]');
+  await expect(icon).toHaveAttribute("href", "/star-gaze.svg");
+  await expect(page.locator(".brand-mark")).toHaveAttribute("src", "/star-gaze.svg");
+  const response = await page.request.get("/star-gaze.svg");
+  expect(response.ok()).toBeTruthy();
+  expect(response.headers()["content-type"]).toContain("image/svg+xml");
+});
+
 test("restored landing connects recommendations, catalog, guide and invite form", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
