@@ -28,6 +28,7 @@
 
 app = "bingery"            # change this to your unique Fly app name
 primary_region = "yyz"     # Toronto — closest Fly region to the home PC in Toronto, ON
+swap_size_mb = 256         # Allow short memory spikes without losing the web worker.
 
 [build]
   dockerfile = "Dockerfile"

@@ -15,8 +15,9 @@ Auth: header `X-Admin-Secret` must match the `ADMIN_SYNC_SECRET` env var.
 from __future__ import annotations
 
 import hmac
+import json
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, abort, jsonify, request
 
@@ -156,6 +157,24 @@ def dub_doctor():
     return jsonify(dub_tier_health()), 200
 
 
+@admin_bp.get("/audit-schedule/snapshot")
+def audit_schedule_snapshot():
+    """Export this week's served catalog inputs without contacting any provider."""
+    _check_secret()
+    from audit_schedule import enumerate_entries, sunday_of
+
+    week_start = sunday_of(datetime.now(timezone.utc))
+    entries, anime_records = enumerate_entries(week_start, weeks=1)
+    rows = []
+    for entry in entries:
+        row = entry.catalog_fields()
+        if (row["our_source"] or "").startswith("user:"):
+            row["our_source"] = "user"
+        rows.append(row)
+    return jsonify(week_start=week_start.isoformat(), weeks=1, entries=rows,
+                   anime_records=anime_records)
+
+
 @admin_bp.route("/audit-schedule", methods=["POST"])
 def audit_schedule_endpoint():
     """Run the schedule auditor in-process and return its report.
@@ -179,10 +198,7 @@ def audit_schedule_endpoint():
         return jsonify({"error": "weeks and max_anime must be integers"}), 400
     offline = bool(body.get("offline", False))
 
-    from datetime import datetime, timezone
-
-    from audit_schedule import run_audit, sunday_of
-    from utils.schedule_audit import evaluate_thresholds
+    from audit_schedule import report_payload, run_audit, sunday_of
 
     report = run_audit(
         week_start=sunday_of(datetime.now(timezone.utc)),
@@ -190,34 +206,16 @@ def audit_schedule_endpoint():
         max_anime=max_anime,
         sources=[] if offline else None,
     )
-    payload = report.to_dict()
-    totals = report.totals()
-    payload["threshold_breaches"] = evaluate_thresholds(
-        totals, tiers=payload.get("tiers")
-    )
-    # An elevated-but-uncorroborated synthetic fraction is suppressed by the
-    # two-voice rule above. Record it so a quiet run is still legible — a
-    # suppressed alarm nobody can see is worse than a noisy one.
-    frac = totals.get("synthetic_dub_fraction", 0.0)
-    if frac > 0.6 and not any(
-        "synthetic" in b for b in payload["threshold_breaches"]
-    ):
-        payload.setdefault("notes", []).append(
-            f"synthetic dub fraction {frac:.0%} is above the {0.6:.0%} alert "
-            "line but every real dub tier reports live — treated as ingest "
-            "lag (a bulk catalog pull the seeder projected onto before "
-            "AnimeSchedule/Crunchyroll upgraded it), not a tier outage."
-        )
+    payload = report_payload(report)
 
-    # Best-effort server-side copy for later inspection; the response body
-    # is the artifact the CI workflow uploads.
+    # Best-effort server-side copy for attended endpoint runs.
     try:
         out_dir = os.path.join("reports", "schedule-audit")
         os.makedirs(out_dir, exist_ok=True)
         tag = report.generated_at.strftime("%Y%m%dT%H%M%SZ")
         with open(os.path.join(out_dir, f"{tag}-audit.json"), "w",
                   encoding="utf-8") as fh:
-            fh.write(report.to_json())
+            json.dump(payload, fh, indent=2)
     except OSError:
         pass
 

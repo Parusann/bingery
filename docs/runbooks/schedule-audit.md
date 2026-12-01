@@ -75,8 +75,12 @@ legible.
   Writes `reports/schedule-audit/<tag>-audit.{json,md}`.
 * **Admin endpoint:** `POST /api/admin/audit-schedule` with `X-Admin-Secret`,
   body `{"weeks": 1, "max_anime": 80}` (clamped 1–4 / 10–200). Read-only.
-* **CI:** the `audit` job in `.github/workflows/refresh-schedule.yml` runs
-  after the daily sync, uploads `audit-report.json` as an artifact (90 days),
+* **CI:** after the daily sync, the `audit` job fetches the current week's
+  catalog rows from `GET /api/admin/audit-schedule/snapshot` with the admin
+  secret. The runner verifies up to 80 titles with the same source clients
+  and thresholds as the attended audit. Set `MAL_CLIENT_ID` and
+  `ANIMESCHEDULE_API_KEY` in Actions secrets for authenticated provider reads.
+  The job uploads `audit-report.json` as an artifact (90 days),
   and on breach fails the job and opens/updates a `schedule-audit` issue.
 
 Tier health also comes from `GET /api/admin/dub-doctor` and is attached to

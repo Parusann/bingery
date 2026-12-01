@@ -5,8 +5,7 @@ returns `(claims_by_anime_id, TierHealth)`. Sources are polite by design:
 
 * one shared per-host rate limiter (AniList ≤ ~28 req/min, MAL ~1 req/s,
   Jikan ≤ ~50 req/min) with 429 Retry-After handling;
-* every response is cached for the duration of a run (and optionally to a
-  JSON file, so re-runs during a debugging session cost zero requests);
+* an optional JSON cache lets debugging runs reuse provider responses;
 * a descriptive User-Agent identifies the auditor;
 * official APIs are used everywhere — no scraping.
 
@@ -102,7 +101,7 @@ class RateLimiter:
 
 
 class ResponseCache:
-    """In-run response cache, optionally persisted to a JSON file."""
+    """Opt-in cache for attended re-runs. Scheduled runs release each response."""
 
     def __init__(self, path: Optional[str] = None):
         self.path = path
@@ -119,7 +118,8 @@ class ResponseCache:
         return hit["body"] if hit else None
 
     def put(self, key: str, body) -> None:
-        self._data[key] = {"body": body, "at": datetime.now(timezone.utc).isoformat()}
+        if self.path:
+            self._data[key] = {"body": body, "at": datetime.now(timezone.utc).isoformat()}
 
     def save(self) -> None:
         if not self.path:
@@ -159,8 +159,10 @@ class _Http:
                 time.sleep(min(retry_after, 60.0))
                 continue
             resp.raise_for_status()
-            body = resp.json() if "json" in (resp.headers.get("Content-Type") or "") \
-                or resp.text[:1].strip() in ("{", "[") else resp.text
+            if "json" in (resp.headers.get("Content-Type") or "") or resp.content[:1] in (b"{", b"["):
+                body = resp.json()
+            else:
+                body = resp.text
             if cache_key:
                 self.cache.put(cache_key, body)
             return body, False

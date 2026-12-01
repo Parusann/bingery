@@ -13,10 +13,11 @@ name: Daily schedule refresh
 #   GitHub: ADMIN_SYNC_SECRET  (sent in the request header)
 #   Fly:    ADMIN_SYNC_SECRET  (matched server-side; same value)
 #   Fly:    ANIMESCHEDULE_API_KEY  (used by the AnimeSchedule sync)
+#   GitHub: MAL_CLIENT_ID and ANIMESCHEDULE_API_KEY (audit provider reads)
 #
 # After the sync, the `audit` job verifies the schedule the app now serves
 # against independent sources (AniList, MAL/Jikan, AnimeSchedule, CR RSS)
-# via POST /api/admin/audit-schedule. The audit is strictly READ-ONLY —
+# on the runner using a read-only schedule snapshot from Fly. The audit is strictly READ-ONLY —
 # the cron reports and alarms; it never corrects data. Thresholds
 # (documented in docs/runbooks/schedule-audit.md): >5 MISMATCH entries,
 # >60% synthetic dub fraction, or any evidence-backed leak fails the job
@@ -178,7 +179,7 @@ jobs:
     needs: refresh
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       issues: write
@@ -197,19 +198,30 @@ jobs:
           done
           echo "machine never woke"; exit 1
 
-      - name: Run schedule audit via admin endpoint
-        # weeks=1 + max_anime=80 keeps the in-request runtime ~2-3 min
-        # (source calls are rate-limited server-side). Deeper windows are
-        # for attended CLI runs (python audit_schedule.py --weeks 3).
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+
+      - name: Read this week's schedule from production
+        env:
+          ADMIN_SYNC_SECRET: ${{ secrets.ADMIN_SYNC_SECRET }}
         run: |
-          curl --fail-with-body --max-time 600 \
-            --output audit-report.json \
-            -X POST \
-            -H "X-Admin-Secret: ${{ secrets.ADMIN_SYNC_SECRET }}" \
-            -H "Content-Type: application/json" \
-            -d '{"weeks": 1, "max_anime": 80}' \
-            "$APP_URL/api/admin/audit-schedule"
-          echo
+          curl --fail --retry 2 --max-time 60 \
+            --output "$RUNNER_TEMP/schedule-snapshot.json" \
+            -H "X-Admin-Secret: $ADMIN_SYNC_SECRET" \
+            "$APP_URL/api/admin/audit-schedule/snapshot"
+
+      - name: Verify the production schedule on the runner
+        env:
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          ANIMESCHEDULE_API_KEY: ${{ secrets.ANIMESCHEDULE_API_KEY }}
+        run: |
+          python audit_schedule.py --snapshot "$RUNNER_TEMP/schedule-snapshot.json" \
+            --max-anime 80 --out "$RUNNER_TEMP" --tag scheduled
+          cp "$RUNNER_TEMP/scheduled-audit.json" audit-report.json
           echo "=== Audit totals ==="
           jq -e 'select((.threshold_breaches | type == "array")
                      and (.tiers | type == "array")

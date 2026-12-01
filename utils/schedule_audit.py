@@ -184,7 +184,8 @@ class EntryAudit:
     claims: list = field(default_factory=list)
     notes: list = field(default_factory=list)
 
-    def to_dict(self) -> dict:
+    def catalog_fields(self) -> dict:
+        """Only the catalog input needed to reproduce this row's audit."""
         return {
             "anime_id": self.anime_id,
             "anime_title": self.anime_title,
@@ -197,6 +198,11 @@ class EntryAudit:
             "our_source": self.our_source,
             "synthetic": self.synthetic,
             "db_status": self.db_status,
+        }
+
+    def to_dict(self) -> dict:
+        return {
+            **self.catalog_fields(),
             "classification": self.classification,
             "supporting_voices": self.supporting_voices,
             "consensus_date": (
