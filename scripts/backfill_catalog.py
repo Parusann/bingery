@@ -75,6 +75,19 @@ def identifiers(sources):
     return refs
 
 
+def catalog_score(row):
+    # The snapshot has no vote counts. Identical summary statistics can come
+    # from a single vote, including 10/10 predictions for unreleased titles.
+    if row.get("status") not in {"FINISHED", "ONGOING"}:
+        return None
+    stats = row.get("score") or {}
+    values = [v for v in stats.values() if isinstance(v, (int, float)) and math.isfinite(v)]
+    mean = stats.get("arithmeticMean")
+    if mean in values and 1 <= mean <= 10 and max(values) - min(values) > 0.000001:
+        return round(mean, 2)
+    return None
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS catalog_external_id (
     ref TEXT PRIMARY KEY, anime_id INTEGER NOT NULL REFERENCES anime(id)
@@ -136,8 +149,6 @@ class CatalogImport:
                                 "mal_id=coalesce(mal_id,?) WHERE id=?", (aid, mid, anime_id))
                 change["linked_ids"] = {"anilist": aid, "mal": mid}
         else:
-            if not tags:
-                return "unclassified"
             # Records with disjoint provider coverage can still be the same edition.
             # Preserve ambiguous titles for review rather than introducing another card.
             if self.db.execute("SELECT 1 FROM anime WHERE title=? AND year IS ? "
@@ -147,7 +158,6 @@ class CatalogImport:
                 return "possible_duplicate"
             season = (row.get("animeSeason") or {}).get("season", "").lower()
             picture = row.get("picture") or ""
-            score = (row.get("score") or {}).get("arithmeticMean")
             slug = refs.get("anime-planet.com")
             english = next((s for s in row.get("synonyms", []) if len(s) <= 300 and s.isascii()
                             and re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") == slug), None)
@@ -157,7 +167,7 @@ class CatalogImport:
                 "episodes": row.get("episodes") or None, "status": STATUS.get(row.get("status"), "Unknown"),
                 "studio": next(iter(row.get("studios") or []), None),
                 "image_url": picture if picture.startswith("https://") else None,
-                "api_score": round(score, 2) if isinstance(score, (float,int)) and math.isfinite(score) and 1 <= score <= 10 else None,
+                "api_score": catalog_score(row),
             }
             now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(" ")
             anime_id = self.db.execute(

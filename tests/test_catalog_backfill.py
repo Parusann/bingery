@@ -18,7 +18,7 @@ def test_imported_show_can_be_found_and_recommended(client, app, tmp_path, monke
     title = {"title": "Shiguang Dailiren", "synonyms": ["Link Click", "時光代理人", "LINK CLICK"],
              "sources": ["https://anilist.co/anime/126403", "https://anime-planet.com/anime/link-click"],
              "tags": ["mystery", "time travel"], "episodes": 11, "status": "FINISHED",
-             "score": {"arithmeticMean": 8.5}, "animeSeason": {"year": 2021, "season": "SPRING"}}
+             "score": {"arithmeticMean": 8.5, "median": 8.4}, "animeSeason": {"year": 2021, "season": "SPRING"}}
     restricted = {**title, "title": "Restricted", "synonyms": [], "tags": ["ecchi"],
                   "sources": ["https://kitsu.app/anime/777"]}
     explicit = {**title, "title": "Explicit", "sources": ["https://anilist.co/anime/777"]}
@@ -72,3 +72,20 @@ def test_conflicting_ids_preserve_existing_records(app, tmp_path):
     finally:
         raw.close()
     assert {a.title for a in Anime.query.all()} == {"First", "Second"}
+
+
+def test_unrated_catalog_title_is_searchable_without_inventing_genres_or_score(client, app, tmp_path):
+    row = {"title": "New Original", "status": "UPCOMING", "tags": [], "score": {"arithmeticMean": 10},
+           "sources": ["https://anisearch.com/anime/999"]}
+    bundle = tmp_path / "new.gz"
+    with gzip.open(bundle, "wt", encoding="utf-8") as dest:
+        dest.write(json.dumps({"snapshot": {"sha256": "example"}}) + "\n" + json.dumps(row))
+    raw = db.engine.raw_connection()
+    try:
+        assert run_import(raw.driver_connection, bundle) == {"created": 1}
+    finally:
+        raw.close()
+    hit, = client.get("/api/anime", query_string={"search": "New Original"}).get_json()["anime"]
+    assert hit["api_score"] is None
+    assert hit["status"] == "Upcoming"
+    assert hit["official_genres"] == []
