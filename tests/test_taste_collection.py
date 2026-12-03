@@ -146,3 +146,38 @@ def test_three_favorite_preview_prefers_verified_starters_to_unlinked_recaps(cli
     assert {r["anime"]["id"] for r in response.json["recommendations"]} == {
         a.id for a in titles[3:]
     }
+
+
+def test_similar_picks_use_entry_titles_and_keep_related_seasons_in_the_franchise(
+    app, monkeypatch
+):
+    from utils import similarity
+
+    monkeypatch.setattr(
+        similarity, "franchise_anilist_ids", lambda *args, **kwargs: set()
+    )
+    with app.app_context():
+        titles = [
+            Anime(title=name, anilist_id=al, status="Finished Airing", api_score=9)
+            for name, al in (
+                ("Clockwork", 10),
+                ("First journey", 20),
+                ("Later journey", 21),
+                ("Return of the clock", 11),
+            )
+        ]
+        db.session.add_all(titles)
+        db.session.flush()
+        for anime, root in zip(titles, (10, 20, 20, 10)):
+            db.session.add(
+                AnimeEdition(
+                    anime_id=anime.id,
+                    format="TV",
+                    franchise=root,
+                    start_here=anime.anilist_id == root,
+                )
+            )
+        db.session.commit()
+        result = similarity.similar_to(titles[0])
+        assert [a["id"] for a in result["similar"]] == [titles[1].id]
+        assert [a["id"] for a in result["franchise"]] == [titles[3].id]

@@ -21,6 +21,10 @@ if __name__ == "__main__":
         help="JSON array of (AniList ID, MAL ID, local ID) rows",
     )
     args = p.parse_args()
+    parent_file = (
+        Path(__file__).resolve().parents[1] / "reports" / "catalog-edition-parents.json"
+    )
+    verified_parents = json.loads(parent_file.read_text(encoding="utf8"))
     ids = (
         list(
             dict.fromkeys(
@@ -60,6 +64,8 @@ if __name__ == "__main__":
                     if e["relationType"] in {"PREQUEL", "PARENT"}
                     and e["node"]["type"] == "ANIME"
                 ]
+                if entry := verified_parents.get(str(m["id"])):
+                    m["parents"] = entry["parents"]
                 dest.write(json.dumps(m, ensure_ascii=False) + "\n")
             dest.flush()
             if not args.missing_ids and not data["pageInfo"]["hasNextPage"]:

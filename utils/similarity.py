@@ -351,11 +351,15 @@ def similar_to(
         if c.id == seed.id:
             continue
         root = title_root(c.title)
-        if c.anilist_id in fam_anilist or root == seed_root:
+        same_edition_family = seed.edition and c.edition and seed.edition.franchise == c.edition.franchise
+        if c.anilist_id in fam_anilist or root == seed_root or same_edition_family:
             if c.id not in excluded_user_ids and len(franchise_ids) < 6:
                 franchise_ids.append(c.id)
             continue
         if c.id in excluded_user_ids:
+            continue
+        # Similar-title picks should start where a viewer can enter that series.
+        if c.edition and c.edition.franchise != c.anilist_id and not c.edition.start_here:
             continue
         s = similarity_score(
             seed_feat, _feature_for(c, tag_index, fan_index, score_index), tag_idf
