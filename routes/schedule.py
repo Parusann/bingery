@@ -184,6 +184,31 @@ def _iso_date(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%d")
 
 
+def announced_releases(start, end, followed=None, *, include_undated=True):
+    from models import SeasonAnnouncement, EpisodeAnnouncement
+
+    start_day, end_day = _iso_date(start), _iso_date(end)
+    results = []
+    for model, ep_number in ((SeasonAnnouncement, 1), (EpisodeAnnouncement, EpisodeAnnouncement.episode_number)):
+        in_window = db.and_(model.release_date >= start_day, model.release_date < end_day)
+        if model is SeasonAnnouncement and include_undated:
+            quarters = ("winter", "spring", "summer", "fall")
+            seasons = {(d.year, quarters[(d.month - 1) // 3]) for d in (start, end - timedelta(days=1))}
+            this_season = db.or_(*(db.and_(model.year == year, model.season == season) for year, season in seasons))
+            in_window = db.or_(in_window, db.and_(model.release_date.is_(None), this_season))
+        timed = db.exists().where(Episode.anime_id == Anime.id, Episode.episode_number == ep_number,
+                                  Episode.air_date_sub.isnot(None))
+        releases = maybe_exclude_nsfw(db.session.query(model, Anime).join(Anime, Anime.id == model.anime_id)).filter(in_window, ~timed)
+        if followed is not None:
+            releases = releases.filter(Anime.id.in_(followed))
+        for release, anime in releases:
+            data = {"id": anime.id, "title": _anime_display_title(anime), "date": release.release_date, "source": release.source_url}
+            if model is EpisodeAnnouncement:
+                data["episode"] = release.episode_number
+            results.append(data)
+    return sorted(results, key=lambda r: (r["date"] or "9999", r["title"], r.get("episode", 1)))
+
+
 @schedule_bp.route("/schedule/week", methods=["GET"])
 @jwt_required(optional=True)
 def schedule_week():
@@ -275,27 +300,9 @@ def schedule_week():
             e.pop("_sort_title", None)
         days_payload.append({"date": date_key, "episodes": episodes})
 
-    from models import SeasonAnnouncement, EpisodeAnnouncement
-    announcements=[]
+    announcements = []
     if lang != "dub":
-        months=("winter","spring","summer","fall")
-        seasons={(d.year,months[(d.month-1)//3]) for d in (week_start,week_end-timedelta(days=1))}
-        in_season=db.or_(*(db.and_(SeasonAnnouncement.year==y,SeasonAnnouncement.season==s) for y,s in seasons))
-        announced = maybe_exclude_nsfw(db.session.query(SeasonAnnouncement,Anime).join(Anime,Anime.id==SeasonAnnouncement.anime_id)).filter(
-            db.or_(db.and_(SeasonAnnouncement.release_date>=_iso_date(week_start),SeasonAnnouncement.release_date<_iso_date(week_end)),
-                   db.and_(SeasonAnnouncement.release_date.is_(None),in_season)),
-            ~db.exists().where(Episode.anime_id==Anime.id,Episode.episode_number==1,Episode.air_date_sub.isnot(None)))
-        if mine:
-            announced=announced.filter(Anime.id.in_(watchlist_ids))
-        announcements=[{"id":a.id,"title":_anime_display_title(a),"date":m.release_date,"source":m.source_url}
-                       for m,a in announced.order_by(SeasonAnnouncement.release_date,Anime.title)]
-        dated=maybe_exclude_nsfw(db.session.query(EpisodeAnnouncement,Anime).join(Anime,Anime.id==EpisodeAnnouncement.anime_id)).filter(
-            EpisodeAnnouncement.release_date>=_iso_date(week_start),EpisodeAnnouncement.release_date<_iso_date(week_end),
-            ~db.exists().where(Episode.anime_id==Anime.id,Episode.episode_number==EpisodeAnnouncement.episode_number,Episode.air_date_sub.isnot(None)))
-        if mine:
-            dated=dated.filter(Anime.id.in_(watchlist_ids))
-        announcements.extend({"id":a.id,"title":_anime_display_title(a),"episode":m.episode_number,"date":m.release_date,"source":m.source_url}
-                             for m,a in dated.order_by(EpisodeAnnouncement.release_date,Anime.title))
+        announcements = announced_releases(week_start, week_end, watchlist_ids if mine else None)
     return jsonify({
         "announcements":announcements,
         "week_start": _iso_date(week_start),

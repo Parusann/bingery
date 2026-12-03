@@ -1,13 +1,10 @@
 """Resolve comparison titles and keep the Guide's visible picks tied to its lookup."""
 import re
-import unicodedata
+from utils.catalog_search import title_key
 
 from models import Anime, AnimeTitleAlias, db
 from utils.nsfw import HARD_BLOCKED_GENRES, SOFT_BLOCKED_GENRES
 
-
-def title_key(text):
-    return "".join(ch for ch in unicodedata.normalize("NFKC", text or "").casefold() if ch.isalnum())
 
 
 def local_reference(text, *, allow_trailing_words=False):

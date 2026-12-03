@@ -20,6 +20,15 @@ from utils.dub_sources.animeschedule import (
 # ─── Fixtures ────────────────────────────────────────────────────────────────
 
 
+def test_delayed_listing_cannot_restore_the_obsolete_dub_time():
+    original = {"title": "PSYREN", "episodeNumber": 6, "episodeDate": "2026-11-30T14:30:00Z"}
+    replacement = {**original, "episodeDate": "2026-12-07T14:30:00Z"}
+    window = {"delayedFrom": original["episodeDate"], "delayedUntil": replacement["episodeDate"]}
+    rows = [{**original, "airingStatus": "delayed-air"}, {**original, **window}, {**replacement, **window}]
+    entries = parse_payload(json.dumps(rows))
+    assert [entry.air_date for entry in entries] == [datetime(2026, 12, 7, 14, 30, tzinfo=timezone.utc)]
+
+
 JSON_FIXTURE_LIST = json.dumps(
     [
         {

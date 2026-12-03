@@ -6,7 +6,7 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from sqlalchemy.exc import IntegrityError
 
 from models import CalendarSubscription, Anime, Episode, WatchlistEntry, db
-from routes.schedule import schedule_bp, _dub_is_estimated
+from routes.schedule import schedule_bp, _dub_is_estimated, announced_releases
 from utils.schedule_window import window_rows_query
 
 
@@ -96,12 +96,34 @@ def calendar_feed(token):
             lines.extend(
                 [
                     "BEGIN:VEVENT",
-                    f"UID:{ep.id}-{kind}@bingery",
+                    f"UID:{ep.anime_id}-{ep.episode_number}-{kind}@bingery",
                     f"DTSTAMP:{(ep.updated_at or stamp):%Y%m%dT%H%M%SZ}",
                     f"DTSTART:{air:%Y%m%dT%H%M%SZ}",
                     "SUMMARY:"
                     + ical_text(
                         f"{title} — Episode {ep.episode_number} ({label}){estimate}"
+                    ),
+                    "END:VEVENT",
+                ]
+            )
+    if lang in ("both", "sub"):
+        for release in announced_releases(
+            stamp - timedelta(days=7),
+            stamp + timedelta(days=90),
+            ids,
+            include_undated=False,
+        ):
+            number = release.get("episode", 1)
+            day = release["date"].replace("-", "")
+            lines.extend(
+                [
+                    "BEGIN:VEVENT",
+                    f"UID:{release['id']}-{number}-sub@bingery",
+                    f"DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}",
+                    f"DTSTART;VALUE=DATE:{day}",
+                    "SUMMARY:"
+                    + ical_text(
+                        f"{release['title']} - Episode {number} (time pending)"
                     ),
                     "END:VEVENT",
                 ]

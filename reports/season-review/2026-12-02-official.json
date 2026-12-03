@@ -38,5 +38,37 @@
     "at": "2026-10-30T23:00:10Z",
     "source": "official_sub",
     "url": "https://www.youtube.com/watch?v=k-nBaVxizww"
+  },
+  {
+    "anilist_id": 188034,
+    "episode": 1,
+    "track": "sub",
+    "at": "2026-10-08T23:30:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://gup-mottolovelove.jp/onair/"
+  },
+  {
+    "anilist_id": 188034,
+    "episode": 2,
+    "track": "sub",
+    "at": "2026-10-15T23:30:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://gup-mottolovelove.jp/onair/"
+  },
+  {
+    "anilist_id": 188034,
+    "episode": 3,
+    "track": "sub",
+    "at": "2026-10-22T23:30:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://gup-mottolovelove.jp/onair/"
+  },
+  {
+    "anilist_id": 188034,
+    "episode": 4,
+    "track": "sub",
+    "at": "2026-10-29T23:30:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://gup-mottolovelove.jp/onair/"
   }
 ]

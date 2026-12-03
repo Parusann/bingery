@@ -57,7 +57,7 @@ if __name__ == "__main__":
                 m["parents"] = [
                     e["node"]["id"]
                     for e in edges
-                    if e["relationType"] in {"PREQUEL", "PARENT", "SUMMARY"}
+                    if e["relationType"] in {"PREQUEL", "PARENT"}
                     and e["node"]["type"] == "ANIME"
                 ]
                 dest.write(json.dumps(m, ensure_ascii=False) + "\n")

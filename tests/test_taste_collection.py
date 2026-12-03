@@ -95,5 +95,54 @@ def test_public_filters_and_private_calendar(client, auth_headers):
     ]
     assert b"BEGIN:VEVENT" in client.get(path).data
     assert b"BEGIN:VEVENT" not in client.get(path.replace("lang=dub", "lang=sub")).data
+    from models import EpisodeAnnouncement
+
+    due = (datetime.now(timezone.utc) + timedelta(days=4)).date()
+    db.session.add(
+        EpisodeAnnouncement(
+            anime_id=base.id,
+            episode_number=2,
+            release_date=due.isoformat(),
+            source_url="https://example.test/releases",
+        )
+    )
+    db.session.commit()
+    assert (
+        f"DTSTART;VALUE=DATE:{due:%Y%m%d}".encode()
+        in client.get(path.replace("lang=dub", "lang=sub")).data
+    )
     client.delete("/api/schedule/subscription", headers=headers)
     assert client.get(path).status_code == 404
+
+
+def test_three_favorite_preview_prefers_verified_starters_to_unlinked_recaps(client):
+    from models import Genre
+
+    genre = Genre(name="Mystery")
+    titles = [
+        Anime(title=n, status="Finished Airing", api_score=8)
+        for n in ("Death Note", "Bebop", "Steins;Gate", "Pluto", "Monster", "Odd Taxi")
+    ]
+    recap = Anime(
+        title="Death Note Rewrite 1: Visions of a God",
+        status="Finished Airing",
+        api_score=9.9,
+    )
+    for title in [*titles, recap]:
+        title.official_genres.append(genre)
+    db.session.add_all([*titles, recap])
+    db.session.flush()
+    for idx, title in enumerate(titles):
+        db.session.add(
+            AnimeEdition(
+                anime_id=title.id, format="TV", start_here=True, franchise=100 + idx
+            )
+        )
+    db.session.commit()
+    response = client.get(
+        "/api/taste/preview", query_string=[("seed", title.id) for title in titles[:3]]
+    )
+    assert response.status_code == 200
+    assert {r["anime"]["id"] for r in response.json["recommendations"]} == {
+        a.id for a in titles[3:]
+    }

@@ -166,7 +166,13 @@ def parse_payload(json_text: str) -> list[AnimeScheduleEntry]:
         if not isinstance(air_iso, str):
             continue
         air_dt = _parse_iso_date(air_iso)
-        if air_dt is None:
+        if air_dt is None or row.get("airingStatus") in ("delayed-air", "on-hiatus"):
+            continue
+        delayed_from = row.get("delayedFrom")
+        delayed_until = row.get("delayedUntil")
+        start = _parse_iso_date(delayed_from) if isinstance(delayed_from, str) else None
+        end = _parse_iso_date(delayed_until) if isinstance(delayed_until, str) else None
+        if start and end and start <= air_dt < end:
             continue
         out.append(
             AnimeScheduleEntry(

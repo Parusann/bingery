@@ -22,6 +22,18 @@ test("verify an invite, save an anime, and share its collection with a guest", a
   await homePick.getByRole("button", { name: "Save to watchlist" }).click();
   await homePick.getByRole("link", { name: "Saved to watchlist" }).click();
   await expect(page).toHaveURL(/\/watchlist$/);
+  await page.goto("/for-you");
+  await page.getByText("Help improve Bingery", { exact: false }).first().click();
+  const consent = page.getByRole("checkbox", { name: "Contribute my future examples" });
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await consent.click();
+  await expect(consent).toBeChecked();
+  await page.reload();
+  await page.getByText("Help improve Bingery", { exact: false }).first().click();
+  await expect(consent).toBeChecked();
+  await consent.click();
+  await expect(consent).not.toBeChecked();
   await page.goto("/discover");
 
   await page.getByRole("link", { name: /Spirited Away/ }).first().click();

@@ -21,15 +21,20 @@ if __name__ == "__main__":
     titles = db.execute(
         "select id,anilist_id,mal_id,title,title_english,title_japanese,status,episodes,year from anime order by id"
     ).fetchall()
-    # Include both sides of rows near the window so a dub repair cannot erase the broadcast.
-    dates = (args.start.isoformat(), args.end.isoformat())
+    # A theatrical date or postponed premiere can be months outside the reviewed window.
     episodes = db.execute(
-        """select anime_id,episode_number,air_date_sub,air_date_dub,sub_source,dub_source
-        from episode where (air_date_sub>=? and air_date_sub<?) or (air_date_dub>=? and air_date_dub<?)
-        or sub_source='research_hold'""",
-        dates + dates,
+        "select anime_id,episode_number,air_date_sub,air_date_dub,sub_source,dub_source from episode"
     ).fetchall()
     db.close()
     with gzip.open(args.output, "wt", encoding="utf8") as out:
-        json.dump(dict(anime=titles, episodes=episodes), out, ensure_ascii=False)
+        json.dump(
+            dict(
+                start=args.start.isoformat(),
+                end=args.end.isoformat(),
+                anime=titles,
+                episodes=episodes,
+            ),
+            out,
+            ensure_ascii=False,
+        )
     print(len(titles), "titles and", len(episodes), "episode rows")
