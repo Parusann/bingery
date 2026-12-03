@@ -137,10 +137,10 @@ test("mobile navigation restores focus and keeps the layout inside the viewport"
 test("invalid schedule dates recover and signed-out pages skip private data requests", async ({ page }) => {
   const privateRequests: string[] = [];
   page.on("request", (r) => {
-    if (/\/api\/(?:schedule\/week|collections)(?:\?|$)/.test(r.url())) privateRequests.push(r.url());
+    if (/\/api\/collections(?:\?|$)/.test(r.url())) privateRequests.push(r.url());
   });
   await page.goto("/schedule?week=garbage&lang=invalid");
-  await expect(page.getByRole("heading", { name: "Sign in to see the schedule" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /what.s.airing/i })).toBeVisible();
   await expect(page).toHaveURL(/week=\d{4}-\d{2}-\d{2}&lang=both/);
   await page.goto("/collections");
   await expect(page.getByRole("heading", { name: "Sign in to build collections" })).toBeVisible();

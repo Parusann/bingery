@@ -94,7 +94,7 @@ export interface RatingsResponse {
 }
 
 export interface RecommendationsResponse {
-  source: "popular" | "personalized";
+  source: "popular" | "personalized" | "starter";
   recommendations: Recommendation[];
   taste_profile: TasteProfile | null;
   because_you_loved?: {

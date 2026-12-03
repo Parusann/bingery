@@ -17,12 +17,21 @@ export function DiscoverPage() {
   const count = genres.length + fanGenres.length;
   const genreMode = count > 1 && params.get("gmode") === "all" ? "all" : "any";
   const sort = SORTS.find((option) => option.value === params.get("sort")) ?? SORTS[0];
+  const filters = params.getAll("filter");
+  const quickFilters = [["starter", "Good place to start"], ["group", "Group franchises"], ["finished", "Finished"], ["short", "12 episodes or fewer"], ["movie", "Movie"]];
+  function toggleFilter(key: string) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    if (filters.includes(key)) next.delete("filter", key);
+    else next.append("filter", key);
+    setParams(next, { preventScrollReset: true });
+  }
   const requestedPage = Number(params.get("page"));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const { data, isLoading, isError, refetch, isFetching } = useAnimeList({
-    page, search, genres, fanGenres, genreMode, sort: sort.value, order: sort.value === "title" ? "asc" : "desc",
+    page, search, genres, fanGenres, genreMode, filters, sort: sort.value, order: sort.value === "title" ? "asc" : "desc",
   });
-  const filtered = Boolean(count || search || sort.value !== SORTS[0].value);
+  const filtered = Boolean(count || filters.length || search || sort.value !== SORTS[0].value);
   const featureFirst = page === 1 && !filtered;
   const beyondLastPage = Boolean(data && page > Math.max(1, data.pages));
 
@@ -70,6 +79,12 @@ export function DiscoverPage() {
         <h1>Discover</h1>
         <SearchAutocomplete value={search} onSubmit={(query) => update("q", query)} />
       </header>
+      <fieldset className="catalog-genre-group mb-4">
+        <legend>What do you want to watch?</legend>
+        <div className="catalog-genre-chips">{quickFilters.map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={filters.includes(key)} onClick={() => toggleFilter(key)}>{label}</button>
+        ))}</div>
+      </fieldset>
       <FilterBar genres={genres} fanGenres={fanGenres} mode={genreMode} onGenre={toggleGenre}
         onMode={(value) => update("gmode", value === "all" ? "all" : "")}
         onClear={() => setGenres([], [])} />

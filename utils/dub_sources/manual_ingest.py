@@ -19,7 +19,7 @@ from utils.dub_sources.crunchyroll import best_match, MATCH_THRESHOLD
 
 # Real dub sources we won't silently clobber unless overwrite=True. Mirrors the
 # synthetic seeder's protection so authoritative feeds win over a research guess.
-_PROTECTED_REAL = {"crunchyroll_rss", "animeschedule"}
+_PROTECTED_REAL = {"crunchyroll_rss", "animeschedule", "research_hold"}
 
 
 def _parse_iso(value) -> Optional[datetime]:

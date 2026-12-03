@@ -1,5 +1,7 @@
 # Schedule audit runbook
 
+For an on-demand manual pass, including titles absent from the database or missing a first timestamp, follow the [manual season pass](manual-season-pass.md).
+
 The schedule auditor verifies every entry `/api/schedule/week` serves — both
 tracks, `air_date_sub` and `air_date_dub` — against independent sources, and
 alarms when the pipeline degrades. It is **read-only by design**: the daily

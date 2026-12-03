@@ -130,10 +130,19 @@ def get_recommendations():
 
     profile = build_taste_profile(user_id)
     if not profile:
+        from models import TitlePreference, WatchlistEntry
+        from routes.contributions import excluded_titles
+        from routes.taste_preview import preview
+        seeds = [i for i, in db.session.query(TitlePreference.anime_id).filter_by(user_id=user_id, choice="seed")]
+        if len(seeds) == 3:
+            picks = preview(seeds, user_id, limit)
+            if picks:
+                return jsonify(recommendations=picks, taste_profile=None, source="starter")
+        blocked = excluded_titles(user_id) | {i for i, in db.session.query(WatchlistEntry.anime_id).filter_by(user_id=user_id)}
         # New user — return popular anime
         popular = (
             maybe_exclude_nsfw(
-                Anime.query.filter(Anime.api_score.isnot(None))
+                Anime.query.filter(Anime.api_score.isnot(None), ~Anime.id.in_(blocked))
             )
             .order_by(Anime.api_score.desc())
             .limit(limit)
@@ -165,7 +174,7 @@ def get_recommendations():
             (25 * signals["studio_affinity"],
              f"matches your top studio ({c['studio']})" if c["studio"] else None),
             (20 * signals["genre_match"],
-             f"matches {len(c['genres'])} of your top genres" if c["genres"] else None),
+             "Shares " + ", ".join(g for g in c['genres'] if g in dict(signal_profile['top_genres'])) + " with your favorites." if signals['genre_match'] else None),
             (15 * signals["fan_genre_match"],
              "matches your fan-genre cluster"),
             (10 * signals["surprise_factor"],

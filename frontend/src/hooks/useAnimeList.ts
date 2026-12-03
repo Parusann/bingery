@@ -10,6 +10,7 @@ interface Params {
   genres?: string[];
   fanGenres?: string[];
   genreMode?: GenreMatchMode;
+  filters?: string[];
   sort?: string;
   order?: "asc" | "desc";
 }
@@ -31,6 +32,7 @@ export function useAnimeList(params: Params = {}) {
     sort,
     order,
   });
+  for (const filter of params.filters ?? []) qs.append("filter", filter);
   if (search) qs.set("search", search);
   for (const name of genres) qs.append("genre", name);
   for (const name of fanGenres) qs.append("fan_genre", name);

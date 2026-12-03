@@ -10,7 +10,7 @@ Bingery is an anime catalog, watchlist, and weekly release calendar. Find a seri
 
 Start in **Discover**. Search by title, filter by genre, or sort by community score. The URL keeps your search and filters so you can bookmark a shortlist. Open a title for its synopsis, fan-genre votes, and related entries in viewing order.
 
-Sign in to track your shows and use the weekly calendar.
+Anyone can browse the weekly release calendar and try recommendations from three favorite anime. Sign in to track shows and subscribe to a private calendar of their releases.
 
 | What you want to do | Where to go |
 | --- | --- |
@@ -78,7 +78,7 @@ For frontend development, keep Flask running and use `npm --prefix frontend run 
 ## How Bingery gets its data
 
 - **Catalog and recommendations.** AniList supplies title metadata, artwork, and scores. Bingery combines catalog information with ratings and watchlist activity to personalize recommendations. The conversational Guide can use Anthropic or Ollama. [Catalog backfill](docs/runbooks/catalog-backfill.md) · [Provider settings](.env.example)
-- **Release dates.** Crunchyroll and AnimeSchedule supply dub release data. When a series has evidence of an English dub, Bingery can use the median delay between that series' subtitled and dubbed episodes to estimate upcoming dub dates. The daily refresh audits the published schedule against independent sources. [Dub schedule](docs/runbooks/dub-schedule.md) · [Schedule audit](docs/runbooks/schedule-audit.md)
+- **Release dates.** Crunchyroll and AnimeSchedule supply dub release data. When a series has evidence of an English dub, Bingery can use the median delay between that series' subtitled and dubbed episodes to estimate upcoming dub dates. The daily refresh audits the published schedule against independent sources. [Dub schedule](docs/runbooks/dub-schedule.md) · [Schedule audit](docs/runbooks/schedule-audit.md) · [Manual season pass](docs/runbooks/manual-season-pass.md)
 - **Application and hosting.** React, TypeScript, and Vite build the browser app. Flask serves it alongside the JSON API. SQLAlchemy stores application data in SQLite, backed by a persistent volume on Fly.io. [Frontend settings](frontend/.env.example) · [Deployment guide](docs/DEPLOYMENT.md) · [Fly configuration](fly.toml)
 
 On the Windows PC hosting the production Guide, start Ollama and run `.\tunnel.ps1` while signed in to Fly. The launcher uses a private Fly WireGuard peer to reach the local relay, which accepts authenticated chat requests for Bingery's configured model. For initial setup, place the Windows `wireproxy.exe` and the Fly-generated peer configuration `peer.conf` in `%LOCALAPPDATA%\Bingery\tunnel`. The peer file contains a private key and belongs on the host PC. Use `.\tunnel.ps1 -Status` to check the connection or `.\tunnel.ps1 -Stop` to stop it. After a PC restart, run the launcher again. [Tunnel launcher](tunnel.ps1) · [Fly WireGuard setup](https://fly.io/docs/networking/private-networking/) · [wireproxy releases](https://github.com/windtf/wireproxy/releases)

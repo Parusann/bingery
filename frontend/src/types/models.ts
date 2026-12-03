@@ -107,6 +107,7 @@ export interface TasteProfile {
 }
 
 export interface ChatAnimeRef {
+  reason?: string;
   id: number | null;
   title: string;
   image_url: string | null;
@@ -313,6 +314,8 @@ export interface ScheduleWeekEpisode {
   anime: AnimeSummary;
   episode_number: number;
   air_time_utc: string;
+  broadcast?: boolean;
+  provisional?: boolean;
   type: "sub" | "dub";
   estimated: boolean;
   on_watchlist: boolean;
@@ -324,6 +327,7 @@ export interface ScheduleWeekDay {
 }
 
 export interface ScheduleWeekResponse {
+  announcements?: {id:number; episode?:number; title:string; date:string|null; source:string}[];
   week_start: string;
   days: ScheduleWeekDay[];
 }

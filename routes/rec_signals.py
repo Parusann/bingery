@@ -370,7 +370,8 @@ def score_candidates(user_id, signal_profile, limit=40, include_nsfw=False):
                 WatchlistEntry.status.in_(["watching", "completed", "dropped", "on_hold"]))
         .all()
     }
-    excluded = rated_ids | blocked_watchlist_ids
+    from routes.contributions import excluded_titles
+    excluded = rated_ids | blocked_watchlist_ids | excluded_titles(user_id)
 
     # Pull the candidate universe
     query = db.session.query(Anime).filter(~Anime.id.in_(excluded)) if excluded else db.session.query(Anime)
@@ -422,6 +423,8 @@ def score_candidates(user_id, signal_profile, limit=40, include_nsfw=False):
         pairs.sort(key=lambda p: p[1], reverse=True)  # match get_fan_genres order
         fan_tags_by_anime[aid] = [t for t, _ in pairs[:5]]
 
+    from routes.contributions import avoided_genres
+    avoid = avoided_genres(user_id)
     def score(a):
         cand = {
             "id": a.id,
@@ -434,7 +437,11 @@ def score_candidates(user_id, signal_profile, limit=40, include_nsfw=False):
             "episodes": a.episodes,
             "image_url": getattr(a, "image_url", None),
         }
-        return score_candidate(cand, signal_profile, top_100_ids)
+        result=score_candidate(cand, signal_profile, top_100_ids)
+        if avoid and cand["genres"]:
+            penalty=12*len(avoid.intersection(cand["genres"]))/len(cand["genres"])
+            result["signals"]["total_score"]=round(max(0,result["signals"]["total_score"]-penalty),2)
+        return result
 
     return heapq.nlargest(limit, map(score, candidates_raw), key=lambda c: c["signals"]["total_score"])
 

@@ -171,7 +171,9 @@ def set_watch_status(anime_id):
         )
         db.session.add(entry)
 
+    from routes.contributions import attribute_watch_status
     try:
+        attribute_watch_status(user_id, anime_id, status)
         db.session.commit()
     except IntegrityError:
         # Concurrent first-write for this (user, anime): adopt the winner's
@@ -181,6 +183,7 @@ def set_watch_status(anime_id):
         if entry is None:
             return jsonify({"error": "Concurrent update — please retry."}), 409
         _apply(entry)
+        attribute_watch_status(user_id, anime_id, status)
         db.session.commit()
     return jsonify({"entry": entry.to_dict(include_anime=True)}), 200
 

@@ -21,7 +21,7 @@ def autocomplete():
 
     results = (
         maybe_exclude_nsfw(Anime.query)
-        .options(selectinload(Anime.official_genres))
+        .options(selectinload(Anime.official_genres),selectinload(Anime.edition))
         .filter(Anime.title_matches(q))
         .order_by(
             db.case(

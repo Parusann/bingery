@@ -2,7 +2,7 @@
 
 This blueprint owns `/api/schedule/week` (the /schedule page's Sunday-anchored
 timeline) and `/api/anime/<id>/episodes` (the AnimeDetail "next episode"
-widget). Both endpoints are JWT-protected and registered under
+widget). The week is public and the personal calendar requires a JWT. Both are registered under
 `url_prefix="/api"` so the schedule feature stays self-contained.
 
 Both surfaces share one notion of an *estimated* dub date: a dub air date is
@@ -185,7 +185,7 @@ def _iso_date(dt: datetime) -> str:
 
 
 @schedule_bp.route("/schedule/week", methods=["GET"])
-@jwt_required()
+@jwt_required(optional=True)
 def schedule_week():
     """Return a single week (Sunday-anchored, 7 days) of episodes.
 
@@ -206,7 +206,9 @@ def schedule_week():
     mine = (request.args.get("mine") or "0").strip().lower() in ("1", "true", "yes", "on")
 
     user_id = get_jwt_identity()
-    watchlist_ids = _watchlisted_anime_ids(user_id)
+    if mine and not user_id:
+        return jsonify(error="Sign in to see your shows."),401
+    watchlist_ids = _watchlisted_anime_ids(user_id) if user_id else set()
 
     tz_name = (request.args.get("tz") or "").strip()
     try:
@@ -250,6 +252,8 @@ def schedule_week():
                 "episode_number": episode.episode_number,
                 "air_time_utc": _as_iso_z(air_at),
                 "type": kind,
+                "provisional": kind == "sub" and episode.sub_source == "broadcast_disputed",
+                "broadcast": kind == "sub" and episode.sub_source not in ("english_sub", "official_sub"),
                 "estimated": (kind == "dub" and _dub_is_estimated(episode)),
                 "on_watchlist": anime.id in watchlist_ids,
                 "_sort_air": air_at,
@@ -271,7 +275,29 @@ def schedule_week():
             e.pop("_sort_title", None)
         days_payload.append({"date": date_key, "episodes": episodes})
 
+    from models import SeasonAnnouncement, EpisodeAnnouncement
+    announcements=[]
+    if lang != "dub":
+        months=("winter","spring","summer","fall")
+        seasons={(d.year,months[(d.month-1)//3]) for d in (week_start,week_end-timedelta(days=1))}
+        in_season=db.or_(*(db.and_(SeasonAnnouncement.year==y,SeasonAnnouncement.season==s) for y,s in seasons))
+        announced = maybe_exclude_nsfw(db.session.query(SeasonAnnouncement,Anime).join(Anime,Anime.id==SeasonAnnouncement.anime_id)).filter(
+            db.or_(db.and_(SeasonAnnouncement.release_date>=_iso_date(week_start),SeasonAnnouncement.release_date<_iso_date(week_end)),
+                   db.and_(SeasonAnnouncement.release_date.is_(None),in_season)),
+            ~db.exists().where(Episode.anime_id==Anime.id,Episode.episode_number==1,Episode.air_date_sub.isnot(None)))
+        if mine:
+            announced=announced.filter(Anime.id.in_(watchlist_ids))
+        announcements=[{"id":a.id,"title":_anime_display_title(a),"date":m.release_date,"source":m.source_url}
+                       for m,a in announced.order_by(SeasonAnnouncement.release_date,Anime.title)]
+        dated=maybe_exclude_nsfw(db.session.query(EpisodeAnnouncement,Anime).join(Anime,Anime.id==EpisodeAnnouncement.anime_id)).filter(
+            EpisodeAnnouncement.release_date>=_iso_date(week_start),EpisodeAnnouncement.release_date<_iso_date(week_end),
+            ~db.exists().where(Episode.anime_id==Anime.id,Episode.episode_number==EpisodeAnnouncement.episode_number,Episode.air_date_sub.isnot(None)))
+        if mine:
+            dated=dated.filter(Anime.id.in_(watchlist_ids))
+        announcements.extend({"id":a.id,"title":_anime_display_title(a),"episode":m.episode_number,"date":m.release_date,"source":m.source_url}
+                             for m,a in dated.order_by(EpisodeAnnouncement.release_date,Anime.title))
     return jsonify({
+        "announcements":announcements,
         "week_start": _iso_date(week_start),
         "days": days_payload,
     }), 200

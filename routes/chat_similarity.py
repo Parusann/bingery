@@ -151,7 +151,7 @@ def grounded_picks(lookup, seed, text, excluded, *, limit=3):
     refs, lines = [], []
     for anime_id, reason in list(selected.items())[:limit]:
         card, _ = choices[anime_id]
-        refs.append(card)
+        refs.append({**card, 'reason': reason})
         lines.append(f"**{card['title']}** — {reason}")
     if closing_question:
         lines.append(closing_question)

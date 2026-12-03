@@ -12,7 +12,7 @@ export function FilterPills({
   lang: Lang;
   myShowsOnly: boolean;
   onLangChange: (v: Lang) => void;
-  onMineToggle: () => void;
+  onMineToggle?: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -33,13 +33,13 @@ export function FilterPills({
                 active ? "bg-peach/15 text-peach" : "text-ink-2 hover:text-ink",
               ].join(" ")}
             >
-              {opt.toUpperCase()}
+              {opt === "sub" ? "Sub / broadcast" : opt.toUpperCase()}
             </button>
           );
         })}
       </div>
 
-      <button
+      {onMineToggle && <button
         type="button"
         onClick={onMineToggle}
         aria-pressed={myShowsOnly}
@@ -54,7 +54,7 @@ export function FilterPills({
       >
         <Star className="h-3 w-3" fill={myShowsOnly ? "currentColor" : "none"} aria-hidden />
         My shows
-      </button>
+      </button>}
     </div>
   );
 }

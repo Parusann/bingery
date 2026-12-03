@@ -7,12 +7,12 @@ export function useScheduleWeek(
   lang: "sub" | "dub" | "both" = "both",
   mine = false,
 ) {
-  const signedIn = useAuth((state) => !!state.user);
+  const userId = useAuth((state) => state.user?.id);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return useQuery({
-    queryKey: ["schedule-week", week, lang, mine, tz],
+    queryKey: ["schedule-week", week, lang, mine, tz,userId],
     queryFn: () => api.getScheduleWeek(week, lang, mine, tz),
     staleTime: 60_000,
-    enabled: signedIn && Boolean(week),
+    enabled: (!mine || !!userId) && Boolean(week),
   });
 }

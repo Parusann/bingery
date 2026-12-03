@@ -2,8 +2,8 @@ export type BadgeType = "sub" | "dub";
 
 // sub = amber/peach (the house accent), dub = sage. This pairing is the
 // canonical sub/dub color language — NextEpisodeWidget matches it.
-export function Badge({ type, size = "md" }: { type: BadgeType; size?: "sm" | "md" }) {
-  const label = type.toUpperCase();
+export function Badge({ type, broadcast, size = "md" }: { broadcast?: boolean; type: BadgeType; size?: "sm" | "md" }) {
+  const label = broadcast ? "Broadcast" : type.toUpperCase();
   const isSub = type === "sub";
   const color = isSub ? "text-peach" : "text-sage";
   const bg = isSub ? "bg-peach/10" : "bg-sage/10";

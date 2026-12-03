@@ -73,7 +73,7 @@ def _upsert_episode(
     ).first()
 
     if existing:
-        if air_date_sub is not None and existing.air_date_sub != air_date_sub:
+        if air_date_sub is not None and existing.air_date_sub != air_date_sub and existing.sub_source not in ("official_sub","english_sub","official_broadcast","research_hold"):
             existing.air_date_sub = air_date_sub
             if not existing.sub_source:
                 existing.sub_source = "anilist"

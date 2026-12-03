@@ -1,0 +1,79 @@
+{
+  "preserve_grouped_metadata": [
+    185721
+  ],
+  "new_mal": [
+    "65517",
+    "65589",
+    "65590",
+    "65591",
+    "65594"
+  ],
+  "link_mal": {
+    "65599": 14929
+  },
+  "grouped_mal": {
+    "65466": 14912,
+    "65078": 27034
+  },
+  "prefer_anilist": [
+    217628,
+    210482,
+    196613,
+    155723,
+    220171,
+    219063,
+    219924
+  ],
+  "skip_provider_numbers": [
+    "wanmei-shijie-7",
+    "wushen-zhuzai-3",
+    "sazae-san",
+    "jueshi-zhan-hun-2nd-season"
+  ],
+  "restricted_anilist": [
+    174427,
+    206798,
+    219618,
+    219621
+  ],
+  "unconfirmed_runs": [
+    {
+      "anilist_id": 21,
+      "first_episode": 1181,
+      "track": "sub",
+      "url": "https://one-piece.com/anime/index.html?category=elbaph&page=0&sort=desc"
+    }
+  ],
+  "duplicate_announcements": [
+    27655
+  ],
+  "date_only_episodes": [
+    {
+      "anilist_id": 202282,
+      "episode": 2,
+      "date": "2026-12-30",
+      "url": "https://www.disneyplus.com/explore/articles/new-to-disney-plus"
+    }
+  ],
+  "official_dates": {
+    "171630": {
+      "date": "2027-02-04",
+      "url": "https://one-piece.com/news/83709/index.html"
+    },
+    "209661": {
+      "date": "2027-01-04",
+      "url": "https://zatsuyofuyo-pr.com/58/"
+    },
+    "217433": {
+      "date": "2027-01-05",
+      "url": "https://anime.monster-strike.com/meradeath/news/20260927_1/"
+    },
+    "202282": {
+      "date": "2026-12-23",
+      "year": 2026,
+      "season": "fall",
+      "url": "https://www.disneyplus.com/explore/articles/new-to-disney-plus"
+    }
+  }
+}

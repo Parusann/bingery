@@ -11,7 +11,7 @@ export function ScheduleHeader({
   lang: Lang;
   myShowsOnly: boolean;
   onLangChange: (v: Lang) => void;
-  onMineToggle: () => void;
+  onMineToggle?: () => void;
 }) {
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pt-14 pb-7">

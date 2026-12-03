@@ -9,6 +9,7 @@ import { useAuth } from "@/stores/auth";
 import { useChat } from "@/hooks/useChat";
 import type { Turn } from "@/hooks/useChat";
 import { ChatAnimeCard } from "./ChatAnimeCard";
+import { ContributionChoice } from '@/features/for-you/PickActions';
 import { ResponseFeedback } from "./ResponseFeedback";
 
 const SEED: Turn[] = [
@@ -138,6 +139,9 @@ function GuideConversation() {
                         ))}
                       </div>
                     ) : null}
+                    {isLatestAssistant && t.extra?.seed && <div className="flex flex-wrap gap-2" aria-label="Refine picks">
+                      {(/steins.?gate/i.test(t.extra.seed.title) ? ["Time travel", "Slow-burn mystery", "The cast"] : ["The atmosphere","The story’s pacing","The cast"]).map(aspect=><button key={aspect} type="button"
+                        className="rounded-pill border border-amber/35 px-3 py-2 text-xs" onClick={()=>send("Find different anime like " + t.extra!.seed!.title + ", focusing on " + aspect.toLowerCase() + ".")}>{aspect}</button>)}</div>}
                     {feedbackToken && (
                       <ResponseFeedback
                         feedback={t.feedback}
@@ -191,6 +195,7 @@ function GuideConversation() {
         </form>
       </GlassCard>
 
+      <ContributionChoice />
       {offline ? (
         <div
           className="mt-3 rounded-lg border border-amber/40 bg-amber/[0.06] px-4 py-3 flex items-start gap-3"

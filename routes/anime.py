@@ -23,7 +23,17 @@ def list_anime():
     sort_by = request.args.get("sort", "api_score")
     order = request.args.get("order", "desc")
 
+    from models import AnimeEdition
     query = Anime.query
+    quick = set(request.args.getlist('filter'))
+    if 'finished' in quick:
+        query = query.filter(Anime.status.in_(['Finished Airing','Finished','Completed']))
+    if 'short' in quick:
+        query = query.filter(Anime.episodes.between(1,12))
+    if 'movie' in quick:
+        query = query.filter(Anime.edition.has(format='Movie'))
+    if 'starter' in quick:
+        query = query.filter(Anime.edition.has(start_here=True))
 
     # Search by title
     if search:
@@ -65,8 +75,14 @@ def list_anime():
             "episodes": Anime.episodes,
         }.get(sort_by, Anime.api_score)
 
+    if 'group' in quick:
+        # Group after filtering, before pagination, so page counts stay accurate.
+        ranked = query.outerjoin(AnimeEdition).with_entities(Anime.id.label('id'),
+            func.row_number().over(partition_by=func.coalesce(AnimeEdition.franchise, -Anime.id),
+                order_by=(AnimeEdition.start_here.desc(), Anime.year.asc().nullslast(), Anime.id)).label('position')).subquery()
+        query = query.filter(Anime.id.in_(db.select(ranked.c.id).where(ranked.c.position == 1)))
     ordering = sort_column.asc() if order == "asc" else sort_column.desc()
-    query = query.options(selectinload(Anime.official_genres)).order_by(ordering.nullslast(), Anime.id)
+    query = query.options(selectinload(Anime.official_genres),selectinload(Anime.edition)).order_by(ordering.nullslast(), Anime.id)
 
     paginated = query.paginate(page=page, per_page=per_page, error_out=False)
 

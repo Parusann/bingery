@@ -42,7 +42,7 @@ COPY utils/ ./utils/
 COPY seed.py seed_demo_user.py seed_dub_schedule.py ./
 COPY sync_anilist.py sync_dub_animeschedule.py sync_dub_crunchyroll.py ./
 COPY audit_schedule.py ./
-COPY scripts/backfill_catalog.py ./scripts/backfill_catalog.py
+COPY scripts/backfill_catalog.py scripts/apply_catalog_details.py scripts/apply_season_review.py scripts/contribution_counts.py scripts/schedule_snapshot.py ./scripts/
 COPY migrate_watchlist.py ./
 
 # Copy built frontend from stage 1 — app.py serves /frontend/dist if present.

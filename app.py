@@ -101,6 +101,9 @@ def create_app(config_class=Config):
     from routes.admin import admin_bp
 
     auth_bcrypt.init_app(app)
+    from routes.contributions import bp as contributions_bp
+    from routes import taste_preview
+    app.register_blueprint(contributions_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(anime_bp)
     app.register_blueprint(ratings_bp)
@@ -115,6 +118,7 @@ def create_app(config_class=Config):
     app.register_blueprint(activity_bp, url_prefix="/api/activity")
     app.register_blueprint(seasonal_bp, url_prefix="/api/seasonal")
     app.register_blueprint(compare_bp, url_prefix="/api/compare")
+    from routes import calendar_feed
     app.register_blueprint(schedule_bp, url_prefix="/api")
     app.register_blueprint(dub_reports_bp, url_prefix="/api/dub-reports")
     app.register_blueprint(admin_bp, url_prefix="/api/admin")

@@ -1,10 +1,13 @@
-import { SignInPanel, LoadError } from "@/design/PageState";
+import { LoadError } from "@/design/PageState";
 import { AnimeGrid } from "@/features/discover/AnimeGrid";
 import { GlassCard } from "@/design/GlassCard";
 import { Skeleton } from "@/design/Skeleton";
 import { useAuth } from "@/stores/auth";
 import { useRecommendations } from "@/hooks/useRecommendations";
 import { BecauseYouLovedRow } from "./BecauseYouLovedRow";
+import { TastePreview } from "./TastePreview";
+import { PickActions, ContributionChoice } from "./PickActions";
+import { AnimeCard } from "@/features/discover/AnimeCard";
 import { TasteProfile } from "./TasteProfile";
 
 export function ForYouPage() {
@@ -12,13 +15,12 @@ export function ForYouPage() {
   const recs = useRecommendations(!!user);
 
   if (!user) {
-    return <SignInPanel section="For you" title="Sign in to see your picks"
-      description="Rate a few anime to get recommendations based on your taste." />;
+    return <TastePreview />;
   }
 
   if (recs.isError && !recs.data) return <LoadError title="Your recommendations couldn’t load." retry={() => recs.refetch()} />;
 
-  const items = (recs.data?.recommendations ?? []).map((r) => r.anime);
+
 
   return (
     <div>
@@ -47,22 +49,11 @@ export function ForYouPage() {
       {recs.data?.recommendations?.length ? (
         <section>
           <h2 className="font-display text-title mb-4">{recs.data.source === "popular" ? "Popular starting points" : "Picks for tonight"}</h2>
-          <AnimeGrid anime={items} loading={recs.isLoading} />
-          <div className="mt-6 grid md:grid-cols-2 gap-4">
-            {(recs.data?.recommendations ?? []).slice(0, 6).map((r) => (
-              <GlassCard key={r.anime.id} className="relative p-4 pl-5 overflow-hidden">
-                <span
-                  aria-hidden
-                  className="absolute left-0 top-3 bottom-3 w-[3px] rounded-r-sm bg-gradient-to-b from-amber to-amber/30"
-                />
-                <div className="font-medium mb-1">
-                  {r.anime.title_english ?? r.anime.title}
-                </div>
-                <p className="font-display italic text-sm text-text-muted">
-                  {r.reason}
-                </p>
-              </GlassCard>
-            ))}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {recs.data.recommendations.map((r,i)=><article key={r.anime.id}>
+              <AnimeCard anime={r.anime} index={i}/><p className="mt-2 text-sm text-text-muted">{r.reason}</p>
+              <PickActions id={r.anime.id} surface="for_you"/>
+            </article>)}
           </div>
         </section>
       ) : (
@@ -72,6 +63,7 @@ export function ForYouPage() {
           empty="Rate a few titles or browse the catalog for more anime."
         />
       )}
+      <ContributionChoice />
       <BecauseYouLovedRow data={recs.data?.because_you_loved} />
     </div>
   );

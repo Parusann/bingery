@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 from flask import current_app
 from flask_sqlalchemy import SQLAlchemy
 
+from utils.catalog_search import catalog_title_key, title_key
+
 db = SQLAlchemy()
 
 # ─── Association table: official genres ↔ anime ─────────────────────────────
@@ -95,6 +97,69 @@ class User(db.Model):
         return data
 
 
+class ScheduleEvidence(db.Model):
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    episode_number = db.Column(db.Integer, primary_key=True)
+    track = db.Column(db.String(3), primary_key=True)
+    air_at = db.Column(db.DateTime, nullable=False)
+    source = db.Column(db.String(40), nullable=False)
+    url = db.Column(db.Text, nullable=False)
+
+
+class EpisodeAnnouncement(db.Model):
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    episode_number = db.Column(db.Integer, primary_key=True)
+    release_date = db.Column(db.String(10), nullable=False)
+    source_url = db.Column(db.Text, nullable=False)
+
+
+class SeasonAnnouncement(db.Model):
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    year = db.Column(db.Integer, nullable=False)
+    season = db.Column(db.String(8), nullable=False)
+    release_date = db.Column(db.String(10))
+    source_url = db.Column(db.Text, nullable=False)
+
+
+class CalendarSubscription(db.Model):
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    token = db.Column(db.String(64), unique=True, nullable=False)
+
+
+class TrainingConsent(db.Model):
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    version = db.Column(db.String(48), nullable=False)
+    accepted_at = db.Column(db.DateTime, nullable=False)
+
+
+class GuideExample(db.Model):
+    response_id = db.Column(db.String(32), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("training_consent.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    prompt = db.Column(db.Text, nullable=False)
+    reply = db.Column(db.Text, nullable=False)
+    provider = db.Column(db.String(32), nullable=False)
+    model = db.Column(db.Text)
+    anime_ids = db.Column(db.JSON, nullable=False)
+    prompt_version = db.Column(db.String(16), nullable=False)
+    consent_version = db.Column(db.String(48), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False)
+
+
+class PickOutcome(db.Model):
+    user_id = db.Column(db.Integer, db.ForeignKey("training_consent.user_id", ondelete="CASCADE"), primary_key=True)
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    surface = db.Column(db.String(16), primary_key=True)
+    action = db.Column(db.String(16), primary_key=True)
+    created_at = db.Column(db.DateTime, nullable=False)
+    consent_version = db.Column(db.String(48), nullable=False)
+
+
+class TitlePreference(db.Model):
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    choice = db.Column(db.String(16), nullable=False)
+
+
 class ChatFeedback(db.Model):
     """The prompt and the Guide reply a viewer chose to rate."""
 
@@ -183,6 +248,13 @@ class AnimeTitleAlias(db.Model):
     __table_args__ = (db.Index("ix_anime_title_alias_lower", db.func.lower(title)),)
 
 
+class AnimeEdition(db.Model):
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    format = db.Column(db.String(16), nullable=False)
+    start_here = db.Column(db.Boolean, nullable=False)
+    franchise = db.Column(db.Integer, nullable=False, index=True)
+
+
 class Anime(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     mal_id = db.Column(db.Integer, unique=True, nullable=True, index=True)
@@ -211,6 +283,8 @@ class Anime(db.Model):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    edition = db.relationship('AnimeEdition', uselist=False, lazy='joined')
+
     # Relationships
     official_genres = db.relationship("Genre", secondary=anime_genres, backref="anime_list")
     title_aliases = db.relationship("AnimeTitleAlias", cascade="all, delete-orphan")
@@ -220,13 +294,15 @@ class Anime(db.Model):
     @classmethod
     def title_matches(cls, text):
         """Literal substring matching across display, native and alternate names."""
-        aliases = db.select(AnimeTitleAlias.anime_id).where(
-            AnimeTitleAlias.title.icontains(text, autoescape=True)
-        )
+        normalized = title_key(text)
+        def matches(field):
+            exact = field.icontains(text, autoescape=True)
+            if not normalized or len(normalized) < 2 or any(c in text for c in "%_"):
+                return exact
+            return db.or_(exact, catalog_title_key(field).contains(normalized, autoescape=True))
+        aliases = db.select(AnimeTitleAlias.anime_id).where(matches(AnimeTitleAlias.title))
         return db.or_(
-            cls.title.icontains(text, autoescape=True),
-            cls.title_english.icontains(text, autoescape=True),
-            cls.title_japanese.icontains(text, autoescape=True),
+            matches(cls.title), matches(cls.title_english), matches(cls.title_japanese),
             cls.id.in_(aliases),
         )
 
@@ -264,6 +340,7 @@ class Anime(db.Model):
             "year": self.year,
             "season": self.season,
             "episodes": self.episodes,
+            "format": self.edition.format if self.edition else None,
             "studio": self.studio,
             "image_url": self.image_url,
             "banner_url": self.banner_url,

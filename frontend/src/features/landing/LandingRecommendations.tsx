@@ -20,7 +20,7 @@ function Cover({ anime, eager = false }: { anime: AnimeSummary; eager?: boolean 
   ) : <span className="lp-cover-letter" aria-hidden="true">{titleOf(anime).trim().slice(0, 1)}</span>;
 }
 
-function SavePick({ anime }: { anime: AnimeSummary }) {
+function SavePick({ anime, onSave }: { anime: AnimeSummary; onSave: () => void }) {
   const user = useAuth((state) => state.user);
   const list = useWatchlist();
   const save = useSetWatchStatus();
@@ -45,7 +45,7 @@ function SavePick({ anime }: { anime: AnimeSummary }) {
     <>
       <button type="button" className="lp-pick-tool" title="Save to watchlist" aria-label="Save to watchlist"
         disabled={list.isLoading || save.isPending}
-        onClick={() => save.mutate({ animeId: anime.id, status: "plan_to_watch" })}>
+        onClick={() => { onSave(); save.mutate({ animeId: anime.id, status: "plan_to_watch" }); }}>
         <Bookmark size={16} />
       </button>
       {save.isError && <span className="lp-pick-error" role="alert">Couldn’t save. Try again.</span>}
@@ -78,7 +78,9 @@ export function LandingRecommendation() {
   const [selected, setSelected] = useState<number | null>(null);
   const [dismissed, setDismissed] = useState<number[]>([]);
   const [whyOpen, setWhyOpen] = useState(true);
-  const remaining = picks.filter((pick) => !dismissed.includes(pick.anime.id));
+  const [pinned, setPinned] = useState<Recommendation | null>(null);
+  const available = pinned && !picks.some(p => p.anime.id === pinned.anime.id) ? [...picks, pinned] : picks;
+  const remaining = available.filter((pick) => !dismissed.includes(pick.anime.id));
   const index = Math.max(0, remaining.findIndex((pick) => pick.anime.id === selected));
   const current = remaining[index];
 
@@ -136,11 +138,12 @@ export function LandingRecommendation() {
       </div>
       <div className="lp-pick-foot">
         <button type="button" className="lp-pick-next" disabled={remaining.length < 2}
-          onClick={() => setSelected(next.anime.id)}><RefreshCw size={14} />Show another</button>
+          onClick={() => { setPinned(null); setSelected(next.anime.id); }}><RefreshCw size={14} />Show another</button>
         <div className="lp-pick-tools">
-          <SavePick key={`${user?.id ?? "guest"}-${anime.id}`} anime={anime} />
+          <SavePick key={`${user?.id ?? "guest"}-${anime.id}`} anime={anime} onSave={() => { setPinned(current); setSelected(anime.id); }} />
           <button type="button" aria-label="Dismiss this recommendation" title="Dismiss this recommendation"
             className="lp-pick-tool" onClick={() => {
+              setPinned(null);
               setDismissed((previous) => [...previous, anime.id]);
               setSelected(next.anime.id);
             }}><X size={16} /></button>

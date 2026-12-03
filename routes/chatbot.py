@@ -191,6 +191,8 @@ def chat_feedback():
 
 @chatbot_bp.route("/message", methods=["POST"])
 def chat_message():
+    from routes.contributions import now, excluded_titles
+    started = now()
     data = request.get_json(silent=True) or {}
     user_msg = (data.get("message") or "").strip()
     if not user_msg:
@@ -222,7 +224,7 @@ def chat_message():
     # a title the USER mentioned is fair game). Excluded from candidates,
     # from find_similar_anime results, and from the final card list so
     # "something else" actually produces something else.
-    already_suggested: set[int] = set()
+    already_suggested = excluded_titles(user_id)
     for m in history:
         if m.get("role") == "assistant":
             for match in _BOLD_TITLE_RE.finditer(m.get("content") or ""):
@@ -327,7 +329,7 @@ def chat_message():
                 "stop_reason": resp.stop_reason,
             }
             if cleaned or refs or options or seed_anime:
-                reply["feedback_token"] = issue_feedback_token(user_id, user_msg, reply, provider)
+                reply["feedback_token"] = issue_feedback_token(user_id, user_msg, reply, provider, started)
             return jsonify(reply)
 
         return jsonify({

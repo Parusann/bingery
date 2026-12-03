@@ -12,7 +12,7 @@ describe("FilterPills", () => {
         onMineToggle={() => {}}
       />,
     );
-    ["SUB", "DUB", "BOTH"].forEach((l) =>
+    ["Sub / broadcast", "DUB", "BOTH"].forEach((l) =>
       expect(screen.getByText(l)).toBeInTheDocument(),
     );
     expect(screen.getByText(/my shows/i)).toBeInTheDocument();
@@ -56,6 +56,6 @@ describe("FilterPills", () => {
       />,
     );
     const active = container.querySelector('[data-active="true"]');
-    expect(active?.textContent).toBe("SUB");
+    expect(active?.textContent).toBe("Sub / broadcast");
   });
 });

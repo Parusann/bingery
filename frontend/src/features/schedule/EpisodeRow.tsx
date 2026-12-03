@@ -61,6 +61,7 @@ export function EpisodeRow({ episode }: { episode: ScheduleWeekEpisode }) {
           ) : (
             <>
               <span className="tnum">{formatLocalTime(episode.air_time_utc)}</span>
+              {episode.provisional && <span className="text-mute" title="Published timetables disagree on the broadcast time">Time provisional</span>}
               <span className="font-mono text-[10px] tracking-[0.08em] rounded px-1.5 py-px bg-surface text-mute">
                 {formatLocalTzAbbr()}
               </span>
@@ -70,7 +71,7 @@ export function EpisodeRow({ episode }: { episode: ScheduleWeekEpisode }) {
       </div>
 
       <div className="flex items-center gap-3">
-        <Badge type={episode.type} />
+        <Badge type={episode.type} broadcast={episode.broadcast} />
         <ChevronRight className="h-4 w-4 text-mute transition-transform group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden />
       </div>
     </Link>

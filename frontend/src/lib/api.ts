@@ -200,6 +200,10 @@ export const api = {
 
   getMyRatings: () => request<RatingsResponse>("/ratings/me"),
 
+  getConsent: () => request<{enabled: boolean}>("/taste/contributions"),
+  setConsent: (enabled: boolean) => request<{enabled: boolean}>("/taste/contributions", { method: "PUT", body: JSON.stringify({enabled}) }),
+  pick: (id: number, surface: string, action: string) => request<{ok: boolean}>(`/taste/picks/${id}`, {method: "POST", body: JSON.stringify({surface, action})}),
+  tastePreview: (ids: number[], save = false) => request<Pick<RecommendationsResponse, "recommendations">>("/taste/preview?" + ids.map(id => "seed=" + id).join("&"), {method: save ? "PUT" : "GET"}),
   getRecs: () => request<RecommendationsResponse>("/recommend/for-me"),
 
   chatMessage: (body: ChatRequest) =>
@@ -278,6 +282,8 @@ export const api = {
       `/compare?a=${aId}&b=${bId}`
     ),
 
+  calendarLink: (lang:string) => request<{path:string}>("/schedule/subscription?lang="+lang,{method:"PUT"}),
+  revokeCalendar: () => request<void>("/schedule/subscription",{method:"DELETE"}),
   getScheduleWeek: (
     week: string,
     lang: "sub" | "dub" | "both" = "both",

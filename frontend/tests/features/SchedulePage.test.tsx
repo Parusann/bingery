@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 
 describe("SchedulePage", () => {
-  it("renders the sign-in prompt when unauthenticated", () => {
+  it("shows the public calendar and omits private controls for guests", () => {
     useAuth.setState({ user: null, status: "idle" });
     useScheduleWeekMock.mockReturnValue({ isLoading: false, data: undefined });
     render(
@@ -44,7 +44,8 @@ describe("SchedulePage", () => {
         <SchedulePage />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/sign in to see the schedule/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /what.s airing/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /my shows/i })).toBeNull();
   });
 
   it("renders the header, day strip, and 7 sections when data loads", () => {

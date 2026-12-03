@@ -1,0 +1,42 @@
+[
+  {
+    "anilist_id": 186741,
+    "episode": 1,
+    "track": "sub",
+    "at": "2027-01-03T23:30:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://himehimo.jp/onair/"
+  },
+  {
+    "anilist_id": 197619,
+    "episode": 1,
+    "track": "sub",
+    "at": "2027-01-06T23:00:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://kekkaishi-ichirinka-anime.com/news/d261122_02.html"
+  },
+  {
+    "anilist_id": 183960,
+    "episode": 1,
+    "track": "sub",
+    "at": "2027-01-08T00:30:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://www.isekai-munchkin.com/onair/"
+  },
+  {
+    "anilist_id": 207251,
+    "episode": 1,
+    "track": "sub",
+    "at": "2027-01-04T23:00:00+09:00",
+    "source": "official_broadcast",
+    "url": "https://www.nhk-character.com/chara/irumafia/"
+  },
+  {
+    "anilist_id": 214703,
+    "episode": 9,
+    "track": "sub",
+    "at": "2026-10-30T23:00:10Z",
+    "source": "official_sub",
+    "url": "https://www.youtube.com/watch?v=k-nBaVxizww"
+  }
+]

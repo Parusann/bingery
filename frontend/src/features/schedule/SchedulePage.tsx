@@ -1,6 +1,7 @@
-import { SignInPanel, LoadError } from "@/design/PageState";
+import { Subscribe } from './Subscribe';
+import { LoadError } from "@/design/PageState";
 import { useEffect, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Skeleton } from "@/design/Skeleton";
 import { useAuth } from "@/stores/auth";
 import { useScheduleWeek } from "@/hooks/useScheduleWeek";
@@ -22,7 +23,7 @@ export function SchedulePage() {
     ? getSundayOfWeek(parsed) : getSundayOfWeek(new Date());
   const rawLang = params.get("lang");
   const lang: Lang = rawLang === "sub" || rawLang === "dub" ? rawLang : "both";
-  const mine = params.get("mine") === "1";
+  const mine = !!user && params.get("mine") === "1";
 
   useEffect(() => {
     if (rawWeek === week && (!rawLang || rawLang === lang)) return;
@@ -71,10 +72,7 @@ export function SchedulePage() {
     if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  if (!user) {
-    return <SignInPanel section="Schedule" title="Sign in to see the schedule"
-      description="Follow weekly sub and dub releases and see when your shows air." />;
-  }
+
 
   return (
     <div>
@@ -82,8 +80,9 @@ export function SchedulePage() {
         lang={lang}
         myShowsOnly={mine}
         onLangChange={setLang}
-        onMineToggle={toggleMine}
+        onMineToggle={user ? toggleMine : undefined}
       />
+      {user && <Subscribe lang={lang} />}
       <DayStrip
         weekStart={week}
         todayIso={today}
@@ -92,6 +91,10 @@ export function SchedulePage() {
         onPrevWeek={() => shift(-1)}
         onNextWeek={() => shift(1)}
       />
+      {Boolean(q.data?.announcements?.length) && <details className="rounded-xl border border-border bg-surface/60 p-4 my-5">
+        <summary className="cursor-pointer">Announced releases awaiting an airtime ({q.data?.announcements?.length})</summary>
+        <ul className="grid gap-2 mt-3 md:grid-cols-2">{q.data?.announcements?.map(a=><li key={`${a.id}-${a.episode ?? 1}`}><Link className="text-peach" to={"/anime/"+a.id}>{a.title}{a.episode ? ` · Episode ${a.episode}` : ""}</Link>
+          <span className="ml-2 text-sm text-text-muted">{a.date ?? "Date pending"}</span> <a href={a.source} target="_blank" rel="noreferrer" className="text-xs underline">Source</a></li>)}</ul></details>}
       <div className="mt-10 space-y-14">
         {q.isError && !q.data ? <LoadError title="This week’s schedule couldn’t load." retry={() => q.refetch()} />
           : q.isLoading || !q.data

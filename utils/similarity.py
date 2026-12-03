@@ -334,6 +334,8 @@ def similar_to(
                 plan_ids.add(anime_id)
             else:
                 excluded_user_ids.add(anime_id)
+        from routes.contributions import excluded_titles
+        excluded_user_ids.update(excluded_titles(user_id))
         top_100_ids = {
             a[0]
             for a in db.session.query(Anime.id)
@@ -342,6 +344,8 @@ def similar_to(
             .limit(100)
         }
 
+    from routes.contributions import avoided_genres
+    avoid = avoided_genres(user_id) if user_id else set()
     best_by_root, franchise_ids = {}, []
     for c in candidates:
         if c.id == seed.id:
@@ -372,6 +376,8 @@ def similar_to(
                 top_100_ids,
             )["signals"]["total_score"]
             s = 0.7 * s + 0.3 * personal
+        if avoid and c.official_genres:
+            s -= 10 * len(avoid.intersection(g.name for g in c.official_genres))/len(c.official_genres)
         if root not in best_by_root or s > best_by_root[root][0]:
             best_by_root[root] = (s, c.id)
 

@@ -1,3 +1,4 @@
+import { PickActions } from '@/features/for-you/PickActions';
 import { Link } from "react-router-dom";
 import type { ChatAnimeRef } from "@/types/models";
 import { Badge } from "@/design/Badge";
@@ -38,13 +39,16 @@ export function ChatAnimeCard({ anime }: { anime: ChatAnimeRef }) {
     </div>
   );
   return anime.id ? (
-    <Link
+    <div><Link
       to={`/anime/${anime.id}`}
       state={{ fromGuide: true }}
       className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/60 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
     >
       {inner}
     </Link>
+      {anime.reason && <p className="text-sm text-text-muted mt-2">{anime.reason}</p>}
+      <PickActions id={anime.id} surface="guide" />
+    </div>
   ) : (
     inner
   );

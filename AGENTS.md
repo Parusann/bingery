@@ -1,0 +1,1 @@
+When asked for a manual schedule pass, follow [the manual season pass](docs/runbooks/manual-season-pass.md). Check both the season roster and continuing shows, reconcile exceptions against direct sources, and verify the public calendar after applying the reviewed changes.
