@@ -31,22 +31,22 @@ RSS_FIXTURE = """<?xml version="1.0" encoding="UTF-8"?>
     <link>https://www.crunchyroll.com</link>
     <description>Sample dub-release feed.</description>
     <item>
-      <title>Attack on Titan Episode 12</title>
+      <title>Attack on Titan (English Dub) Episode 12</title>
       <link>https://www.crunchyroll.com/aot-12</link>
       <pubDate>Mon, 11 May 2026 21:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>My Hero Academia Season 7 Episode 3</title>
+      <title>My Hero Academia Season 7 (English Dub) Episode 3</title>
       <link>https://www.crunchyroll.com/mha-s7-3</link>
       <pubDate>Tue, 12 May 2026 19:30:00 +0000</pubDate>
     </item>
     <item>
-      <title>Demon Slayer Ep. 5</title>
+      <title>Demon Slayer (English Dub) Ep. 5</title>
       <link>https://www.crunchyroll.com/ds-5</link>
       <pubDate>Wed, 13 May 2026 18:00:00 +0000</pubDate>
     </item>
     <item>
-      <title>Some Random Show With No Match Episode 1</title>
+      <title>Some Random Show With No Match (English Dub) Episode 1</title>
       <link>https://www.crunchyroll.com/random</link>
       <pubDate>Thu, 14 May 2026 12:00:00 +0000</pubDate>
     </item>
@@ -177,7 +177,7 @@ def test_parse_rss_extracts_all_entries_with_dates():
     entries = parse_rss(RSS_FIXTURE)
     assert len(entries) == 5
     titles = [e.raw_title for e in entries]
-    assert "Attack on Titan Episode 12" in titles
+    assert "Attack on Titan (English Dub) Episode 12" in titles
     assert "News Announcement: Big Update" in titles
 
 
@@ -280,6 +280,15 @@ def test_ingest_feed_is_idempotent(app):
         ep_count_after_second = Episode.query.count()
     assert ep_count_after_first == ep_count_after_second
     assert first["written"] == second["written"]
+
+
+@pytest.mark.parametrize("label", ["(Polish Dub)", "(English Sub)", ""])
+def test_other_audio_cannot_write_an_english_dub(app, label):
+    ids = _seed_anime(app)
+    with app.app_context():
+        summary = ingest_feed(RSS_FIXTURE.replace("(English Dub)", label))
+        assert summary["skipped_other_audio"] == 4
+        assert Episode.query.filter_by(anime_id=ids[1001]).count() == 0
 
 
 def test_ingest_feed_since_filters_older_entries(app):

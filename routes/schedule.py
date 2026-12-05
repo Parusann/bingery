@@ -22,7 +22,7 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 
 from models import db, Anime, Episode, WatchlistEntry
 from utils.nsfw import maybe_exclude_nsfw
-from utils.schedule_window import window_rows_query
+from utils.schedule_window import ENGLISH_SUB_SOURCES, window_rows_query
 from seed_dub_schedule import SYNTHETIC_TAG
 
 
@@ -278,7 +278,7 @@ def schedule_week():
                 "air_time_utc": _as_iso_z(air_at),
                 "type": kind,
                 "provisional": kind == "sub" and episode.sub_source == "broadcast_disputed",
-                "broadcast": kind == "sub" and episode.sub_source not in ("english_sub", "official_sub"),
+                "broadcast": kind == "sub" and episode.sub_source not in ENGLISH_SUB_SOURCES,
                 "estimated": (kind == "dub" and _dub_is_estimated(episode)),
                 "on_watchlist": anime.id in watchlist_ids,
                 "_sort_air": air_at,

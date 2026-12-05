@@ -36,6 +36,11 @@ on:
     # 06:00 UTC daily (~02:00 EDT / 23:00 PDT — off-peak everywhere).
     - cron: "0 6 * * *"
   workflow_dispatch:
+    inputs:
+      audit_only:
+        description: Verify the live calendar without refreshing schedule data
+        type: boolean
+        default: false
 
 concurrency:
   group: bingery-refresh
@@ -43,6 +48,7 @@ concurrency:
 
 jobs:
   refresh:
+    if: ${{ !inputs.audit_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -220,8 +226,12 @@ jobs:
           ANIMESCHEDULE_API_KEY: ${{ secrets.ANIMESCHEDULE_API_KEY }}
         run: |
           python audit_schedule.py --snapshot "$RUNNER_TEMP/schedule-snapshot.json" \
-            --max-anime 80 --out "$RUNNER_TEMP" --tag scheduled
+            --out "$RUNNER_TEMP" --tag scheduled
           cp "$RUNNER_TEMP/scheduled-audit.json" audit-report.json
+          jq -e --slurpfile snapshot "$RUNNER_TEMP/schedule-snapshot.json" '
+            .coverage.checked_titles == ($snapshot[0].anime_records | length) and
+            .coverage.checked_entries == ($snapshot[0].entries | length)
+          ' audit-report.json
           echo "=== Audit totals ==="
           jq -e 'select((.threshold_breaches | type == "array")
                      and (.tiers | type == "array")
@@ -232,6 +242,7 @@ jobs:
           jq '[.tiers[] | {name, state, detail}]' audit-report.json
           {
             echo '### Schedule audit coverage'
+            jq -r '.coverage | "Examined \(.checked_titles)/\(.available_titles) titles and \(.checked_entries)/\(.available_entries) episode releases."' audit-report.json
             echo '| Track | Entries | Confirmed | Estimated | Mismatch | Unverifiable |'
             echo '| --- | ---: | ---: | ---: | ---: | ---: |'
             jq -r '.totals | ("sub", "dub") as $track | .[$track]

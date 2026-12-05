@@ -138,6 +138,8 @@ def run_audit(
     entries, anime_records = (
         enumerate_entries(week_start, weeks, lang) if window_data is None else window_data
     )
+    report.available_titles = len(anime_records)
+    report.available_entries = len(entries)
 
     if max_anime is not None and len(anime_records) > max_anime:
         kept_ids = {a["id"] for a in anime_records[:max_anime]}
@@ -162,7 +164,9 @@ def run_audit(
     claims_by_anime: dict[int, list] = {}
     if sources:
         for source in sources:
-            claims, health = source.collect(anime_records, week_start, window_end)
+            claims, health = source.collect(
+                anime_records, week_start - timedelta(days=1), window_end + timedelta(days=1)
+            )
             for anime_id, source_claims in claims.items():
                 claims_by_anime.setdefault(anime_id, []).extend(source_claims)
             report.tiers.append(health)

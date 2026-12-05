@@ -22,11 +22,12 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
 import requests
 
+from utils.catalog_search import title_key
 from utils.schedule_audit import (
     ST_AIRING,
     ST_CANCELLED,
@@ -239,7 +240,7 @@ class AniListSource:
               airingSchedules(mediaId_in:$ids,airingAt_greater:$g,
                               airingAt_lesser:$l,sort:TIME){
                 mediaId episode airingAt}}}"""
-            g = int(start_utc.timestamp())
+            g = int(start_utc.timestamp()) - 1  # AniList's lower bound is exclusive
             l = int(end_utc.timestamp())
             for i in range(0, len(ids), 50):
                 chunk = ids[i : i + 50]
@@ -442,61 +443,78 @@ class AnimeScheduleSource:
             health.state = "dark"
             health.detail = f"{ANIMESCHEDULE_API_KEY_ENV} not set — tier dark (401)"
             return claims, health
-        try:
-            body, _ = self.http.request(
-                "GET",
-                ANIMESCHEDULE_URL,
-                host=self.HOST,
-                min_interval=self.MIN_INTERVAL,
-                cache_key="animeschedule:dub",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-            )
-            health.requests += 1
-            text = body if isinstance(body, str) else json.dumps(body)
-            entries = parse_payload(text)
-            candidates = _CandidateShims(anime_records)
-            for entry in entries:
-                if entry.episode_number is None:
-                    continue
-                shim, score = best_match(
-                    entry.english_title or entry.title, candidates.shims
-                )
-                if shim is None or score < MATCH_THRESHOLD:
-                    continue
-                date = entry.air_date
-                if date.tzinfo is None:
-                    date = date.replace(tzinfo=timezone.utc)
-                claims.setdefault(shim.record["id"], []).append(
-                    SourceClaim(
-                        source=self.name,
-                        kind="episode_date",
-                        track="dub",
-                        episode_number=entry.episode_number,
-                        date=date,
-                        match_confidence=score,
-                        detail=f"dub timetable title={entry.title!r}",
+        aliases: dict[str, set[int]] = {}
+        for record in anime_records:
+            for title in (record["title"], record.get("title_english")):
+                key = title_key(title)
+                if key:
+                    aliases.setdefault(key, set()).add(record["id"])
+
+        # Provider weeks start on Monday. Request UTC explicitly so their
+        # boundary agrees with the calendar snapshot, including New Year.
+        week = start_utc.date() - timedelta(days=start_utc.weekday())
+        published = set()
+        failures = []
+        seen = set()
+        dub_status = set()
+        while datetime.combine(week, datetime.min.time(), tzinfo=timezone.utc) < end_utc:
+            year, number, _ = week.isocalendar()
+            for air_type, track in (("raw", "sub"), ("sub", "english_sub"), ("dub", "dub")):
+                health.requests += 1
+                try:
+                    body, _ = self.http.request(
+                        "GET", ANIMESCHEDULE_URL.rsplit("/", 1)[0] + "/" + air_type,
+                        host=self.HOST, min_interval=self.MIN_INTERVAL,
+                        cache_key=f"animeschedule:{year}:{number}:{air_type}:utc",
+                        headers={"Authorization": f"Bearer {self.api_key}"},
+                        params={"year": year, "week": number, "tz": "UTC"},
                     )
-                )
-                health.claims += 1
-                # Presence in the dub timetable is evidence the dub is running.
-                claims[shim.record["id"]].append(
-                    SourceClaim(
-                        source=self.name,
-                        kind="status",
-                        track="dub",
-                        status=ST_AIRING,
-                        match_confidence=score,
-                        detail="listed in dub timetable",
+                    rows = parse_payload(
+                        body if isinstance(body, str) else json.dumps(body), air_type=air_type
                     )
-                )
-            health.state = "live"
-        except requests.HTTPError as exc:
-            sc = exc.response.status_code if exc.response is not None else 0
-            health.state = "dark" if sc in (401, 403) else "error"
-            health.detail = f"HTTP {sc} from timetable endpoint"
-        except Exception as exc:  # noqa: BLE001
-            health.state = "error"
-            health.detail = f"{type(exc).__name__}: {exc}"
+                except requests.HTTPError as exc:
+                    code = exc.response.status_code if exc.response is not None else 0
+                    if code in (401, 403):
+                        health.state = "dark"
+                        health.detail = f"HTTP {code} from timetable endpoint"
+                        return claims, health
+                    if code != 404:  # a future timetable may be unpublished
+                        failures.append(f"{year}-W{number} {air_type}: HTTP {code}")
+                    continue
+                except (requests.RequestException, ValueError) as exc:
+                    failures.append(f"{year}-W{number} {air_type}: {type(exc).__name__}")
+                    continue
+                published.add(air_type)
+                for row in rows:
+                    if not row.episode_number or not start_utc <= row.air_date < end_utc:
+                        continue
+                    matches = (aliases.get(title_key(row.title), set()) |
+                               aliases.get(title_key(row.english_title), set()))
+                    if len(matches) != 1:
+                        continue
+                    anime_id, = matches
+                    key = (anime_id, track, row.episode_number, row.air_date)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    claims.setdefault(anime_id, []).append(SourceClaim(
+                        source=self.name, kind="episode_date", track=track,
+                        episode_number=row.episode_number, date=row.air_date,
+                        detail=f"{air_type} timetable title={row.title!r}",
+                    ))
+                    health.claims += 1
+                    if air_type == "dub" and anime_id not in dub_status:
+                        dub_status.add(anime_id)
+                        claims[anime_id].append(SourceClaim(
+                            source=self.name, kind="status", track=track,
+                            status=ST_AIRING, detail="listed in dub timetable",
+                        ))
+                        health.claims += 1
+            week += timedelta(days=7)
+        health.state = "error" if failures else "live" if "dub" in published else "dark"
+        health.detail = "; ".join(failures) or "Published timetables: " + (
+            ", ".join(sorted(published)) or "none"
+        )
         return claims, health
 
 
@@ -526,10 +544,12 @@ class CrunchyrollSource:
             health.requests += 1
             xml_text = body if isinstance(body, str) else json.dumps(body)
             entries = parse_rss(xml_text)
+            latest = max((entry.pub_date for entry in entries), default=None)
+            episodes = [entry for entry in entries if entry.english_dub
+                        and entry.episode_number is not None
+                        and start_utc <= entry.pub_date < end_utc]
             candidates = _CandidateShims(anime_records)
-            for entry in entries:
-                if entry.episode_number is None:
-                    continue
+            for entry in episodes:
                 shim, score = best_match(entry.show_title, candidates.shims)
                 if shim is None or score < MATCH_THRESHOLD:
                     continue
@@ -548,7 +568,11 @@ class CrunchyrollSource:
                     )
                 )
                 health.claims += 1
-            health.state = "live"
+            health.state = "live" if episodes else "no_coverage"
+            health.detail = (
+                f"{len(episodes)} English-dub episode listings within the window; "
+                f"newest feed item: {latest.date() if latest else 'none'}"
+            )
         except requests.HTTPError as exc:
             sc = exc.response.status_code if exc.response is not None else 0
             health.state = "error"

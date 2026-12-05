@@ -499,6 +499,56 @@ class FakeSource:
         return out, health
 
 
+def test_audit_reports_sampling_and_checks_timezone_margin(seeded):
+    start = datetime(2026, 7, 5, tzinfo=UTC)
+    class Bounds:
+        def collect(self, records, lower, upper):
+            assert (lower, upper) == (start - timedelta(days=1), start + timedelta(days=8))
+            return {}, TierHealth(name="test", state="live")
+
+    full = run_audit(week_start=start, weeks=1, sources=[Bounds()]).to_dict()["coverage"]
+    sample = run_audit(week_start=start, weeks=1, sources=[], max_anime=1).to_dict()["coverage"]
+    assert full["available_titles"] == full["checked_titles"] == 2
+    assert full["available_entries"] == full["checked_entries"]
+    assert sample["available_titles"] == 2 and sample["checked_titles"] == 1
+    assert sample["checked_entries"] < full["available_entries"]
+
+
+def test_japanese_broadcast_cannot_confirm_or_contradict_english_subtitles():
+    entry = _entry()
+    entry.our_source = "official_sub"
+    dates = [_date_claim("anilist", 14), _date_claim("research", 14),
+             SourceClaim("myanimelist", "weekly_slot", jst_weekday=0)]
+    classify_entry(entry, dates, now=NOW)
+    assert entry.classification == UNVERIFIABLE and not entry.supporting_voices
+    dates.extend([_date_claim(name, 12, track="english_sub") for name in ("timetable", "publisher")])
+    classify_entry(entry, dates, now=NOW)
+    assert entry.classification == CONFIRMED and entry.supporting_voices == ["publisher", "timetable"]
+
+
+def test_dated_timetables_respect_release_type_edition_and_iso_year():
+    from utils.audit_sources import AnimeScheduleSource
+
+    calls = []
+    class Timetables:
+        def request(self, method, url, *, params, **kwargs):
+            track = url.rsplit("/", 1)[1]
+            calls.append((params["year"], params["week"], track))
+            row = {"title": "Test Show", "episodeNumber": 1, "episodeDate": "2027-01-03T12:00:00Z"}
+            return [row | {"airType": "raw"}, row | {"airType": track, "episodeNumber": 2},
+                    row | {"airType": track, "title": "Ambiguous"}], False
+
+    records = [{"id": 1, "title": "Test Show", "title_english": "Ambiguous"},
+               {"id": 2, "title": "Ambiguous"}]
+    claims, health = AnimeScheduleSource(Timetables(), api_key="test").collect(
+        records, datetime(2027, 1, 3, tzinfo=UTC), datetime(2027, 1, 5, tzinfo=UTC)
+    )
+    assert len(calls) == 6 and {(y, w) for y, w, _ in calls} == {(2026, 53), (2027, 1)}
+    assert health.state == "live" and set(claims) == {1}
+    assert [(c.track, c.episode_number) for c in claims[1] if c.kind == "episode_date"] == [
+        ("sub", 1), ("sub", 2), ("english_sub", 2), ("dub", 2)]
+
+
 def test_run_audit_with_fake_sources_confirms_and_leak_flags(seeded):
     now = datetime(2026, 7, 10, tzinfo=UTC)
     anilist = FakeSource("anilist", {

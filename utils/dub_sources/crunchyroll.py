@@ -30,6 +30,7 @@ EPISODE_RE = re.compile(
     r"(?:^|[\s\-–:])(?:episode|ep)\.?\s*#?\s*(\d+)\b",
     re.IGNORECASE,
 )
+ENGLISH_DUB_RE = re.compile(r"\(\s*english\s+dub(?:bed)?\s*\)", re.IGNORECASE)
 # Strip trailing season/part/cour markers before comparing show titles.
 SEASON_SUFFIX_RE = re.compile(
     r"\s*(?:season\s*\d+|s\d+|part\s*\d+|cour\s*\d+)\s*$",
@@ -80,6 +81,7 @@ class CrunchyrollEntry:
     show_title: str
     episode_number: Optional[int]
     pub_date: datetime
+    english_dub: bool
 
 
 @dataclass
@@ -91,6 +93,7 @@ class IngestSummary:
     written: int = 0
     unmatched: int = 0
     skipped_no_episode_number: int = 0
+    skipped_other_audio: int = 0
     dry_run: bool = False
     unmatched_titles: list[dict] = field(default_factory=list)
 
@@ -101,6 +104,7 @@ class IngestSummary:
             "written": self.written,
             "unmatched": self.unmatched,
             "skipped_no_episode_number": self.skipped_no_episode_number,
+            "skipped_other_audio": self.skipped_other_audio,
             "dry_run": self.dry_run,
             "unmatched_titles": list(self.unmatched_titles),
         }
@@ -165,12 +169,16 @@ def parse_rss(xml_text: str) -> list[CrunchyrollEntry]:
         pub_dt = parse_pub_date(pub_str)
         if not pub_dt:
             continue
+        series = item.findtext("{http://www.crunchyroll.com/rss}seriesTitle") or ""
+        title_head = extract_show_title(raw_title)
+        english_dub = bool(ENGLISH_DUB_RE.search(series) or ENGLISH_DUB_RE.search(title_head))
         entries.append(
             CrunchyrollEntry(
                 raw_title=raw_title,
-                show_title=extract_show_title(raw_title),
+                show_title=ENGLISH_DUB_RE.sub("", title_head).strip(),
                 episode_number=extract_episode_number(raw_title),
                 pub_date=pub_dt,
+                english_dub=english_dub,
             )
         )
     return entries
@@ -312,6 +320,9 @@ def ingest_feed(
     for entry in entries:
         if entry.episode_number is None:
             summary.skipped_no_episode_number += 1
+            continue
+        if not entry.english_dub:
+            summary.skipped_other_audio += 1
             continue
         anime, score = best_match(entry.show_title, candidates)
         if anime is None or score < threshold:

@@ -37,6 +37,7 @@ from seed_dub_schedule import SYNTHETIC_TAG, _REAL_DUB_SOURCES
 # Status spellings that mean "this show's (sub) run is over". The catalog
 # uses the MAL phrasing; "Completed" appears in older seeds.
 FINISHED_STATUSES = ("Finished Airing", "Completed", "Cancelled")
+ENGLISH_SUB_SOURCES = ("english_sub", "official_sub")
 
 
 def window_rows_query(field, start_naive: datetime, end_naive: datetime,
@@ -93,6 +94,7 @@ def window_rows_query(field, start_naive: datetime, end_naive: datetime,
             )
         )
     else:
-        query = query.filter(or_(field <= now, ~show_is_over))
+        query = query.filter(or_(field <= now, ~show_is_over,
+                                 Episode.sub_source.in_(ENGLISH_SUB_SOURCES)))
 
     return query

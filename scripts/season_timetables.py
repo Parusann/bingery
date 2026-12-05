@@ -41,6 +41,10 @@ def collect(start, end):
                 missing.append([year, num, track])
                 continue
             for r in result:
+                # The English sub timetable includes original broadcasts as
+                # fallbacks. The actual release language is on each row.
+                if r.get("airType") != track:
+                    continue
                 if (
                     not start.isoformat()
                     <= r.get("episodeDate", "")[:10]

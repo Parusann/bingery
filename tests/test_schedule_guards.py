@@ -68,6 +68,8 @@ def guard_data(app):
         # sub-track cases
         _ep(_mk("Ghost Finished Sub", "Finished Airing"), 13, sub=FUTURE)
         _ep(_mk("Ghost Cancelled Sub", "Cancelled"), 3, sub=FUTURE)
+        _ep(_mk("Delayed English finale", "Finished Airing", episodes=12),
+            12, sub=FUTURE).sub_source = "official_sub"
         _ep(_mk("History Finished Sub", "Finished Airing"), 12, sub=PAST)
         _ep(_mk("Live Airing Sub", "Currently Airing"), 5, sub=FUTURE)
         _ep(_mk("Premiere Upcoming Sub", "Upcoming"), 1, sub=FUTURE)
@@ -98,6 +100,7 @@ def test_sub_track_ghost_guards(client, auth_headers, guard_data):
     titles = _served_titles(client, auth_headers, FUTURE, "sub")
     assert "Ghost Finished Sub" not in titles
     assert "Ghost Cancelled Sub" not in titles
+    assert "Delayed English finale" in titles
     assert "Live Airing Sub" in titles
     assert "Premiere Upcoming Sub" in titles
 

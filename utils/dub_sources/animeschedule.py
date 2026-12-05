@@ -127,7 +127,7 @@ def _coerce_int(v: Optional[object]) -> Optional[int]:
         return None
 
 
-def parse_payload(json_text: str) -> list[AnimeScheduleEntry]:
+def parse_payload(json_text: str, *, air_type: Optional[str] = None) -> list[AnimeScheduleEntry]:
     """Parse the timetable JSON into normalized entries.
 
     Accepts either a top-level list or a {"results": [...]} envelope.
@@ -145,6 +145,8 @@ def parse_payload(json_text: str) -> list[AnimeScheduleEntry]:
     out: list[AnimeScheduleEntry] = []
     for row in rows:
         if not isinstance(row, dict):
+            continue
+        if air_type and row.get("airType") != air_type:
             continue
         title = _pick(row, "title", "name") or ""
         english_title = _pick(row, "english", "english_title", "title_english")

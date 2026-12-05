@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from models import CalendarSubscription, Anime, Episode, WatchlistEntry, db
 from routes.schedule import schedule_bp, _dub_is_estimated, announced_releases
-from utils.schedule_window import window_rows_query
+from utils.schedule_window import ENGLISH_SUB_SOURCES, window_rows_query
 
 
 @schedule_bp.route("/schedule/subscription", methods=["PUT", "DELETE"])
@@ -88,7 +88,7 @@ def calendar_feed(token):
             label = (
                 "broadcast"
                 if kind == "sub"
-                and ep.sub_source not in ("english_sub", "official_sub")
+                and ep.sub_source not in ENGLISH_SUB_SOURCES
                 else kind
             )
             if kind == "sub" and ep.sub_source == "broadcast_disputed":

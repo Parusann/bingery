@@ -20,9 +20,11 @@ Sources (each an independent "voice"):
 |------------------|------------------------------------------------|---------------------|
 | `anilist`        | per-episode air timestamps (batched `airingSchedules`), status, episode totals | `anilist_id` (confidence 100) |
 | `myanimelist`    | status, JST broadcast weekday, episode totals — official MAL v2 with `X-MAL-CLIENT-ID`; keyless Jikan answers **as the same voice** when MAL rate-limits (they share underlying data and can never fake two-source agreement) | `mal_id` (confidence 100) |
-| `animeschedule`  | dub timetable dates + dub-track liveness (needs `ANIMESCHEDULE_API_KEY`; **dark** without it) | `best_match` fuzzy, threshold 80, confidence = score |
-| `crunchyroll_rss`| dub episode premieres from the RSS feed        | `best_match`, threshold 80 |
+| `animeschedule`  | dated original, English-subtitle and English-dub timetables for each ISO week in the window | unique normalized catalog title or English title |
+| `crunchyroll_rss`| entries explicitly labeled English dub in the window. Reports the newest item date and reports `no_coverage` when none qualify | `best_match`, threshold 80 |
 | `web_research`   | attended-only claims from a `--research-file` JSON; never set in CI | explicit `anime_id` |
+
+A Japanese broadcast slot can corroborate an original broadcast. English subtitle and dub releases each require evidence for that language track. AnimeSchedule can return original broadcasts as fallbacks in its sub timetable, so the auditor and manual collector check each listing’s release type. [AnimeSchedule API documentation](https://animeschedule.net/api/v3/documentation/anime)
 
 A date is **CONFIRMED** when ≥2 voices agree with ours on the same UTC
 calendar day (±1 day only when a side is date-only — absorbs the JST-broadcast
@@ -79,11 +81,15 @@ legible.
   body `{"weeks": 1, "max_anime": 80}` (clamped 1–4 / 10–200). Read-only.
 * **CI:** after the daily sync, the `audit` job fetches the current week's
   catalog rows from `GET /api/admin/audit-schedule/snapshot` with the admin
-  secret. The runner verifies up to 80 titles with the same source clients
-  and thresholds as the attended audit. Set `MAL_CLIENT_ID` and
+  secret. The runner examines every title and episode release, including the
+  timezone margins. It fails the coverage check if the counts differ from
+  the production snapshot. Sample an attended run with `--max-anime`.
+  Both use the same source clients and thresholds. Set `MAL_CLIENT_ID` and
   `ANIMESCHEDULE_API_KEY` in Actions secrets for authenticated provider reads.
   The job uploads `audit-report.json` as an artifact (90 days),
   and on breach fails the job and opens/updates a `schedule-audit` issue.
+  To recheck the live calendar between refreshes, run
+  `gh workflow run refresh-schedule.yml --ref main -f audit_only=true`.
 
 Tier health also comes from `GET /api/admin/dub-doctor` and is attached to
 every `sync-dub-sources` response under `dub_doctor`.

@@ -41,6 +41,7 @@ from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
 from seed_dub_schedule import SYNTHETIC_TAG
+from utils.schedule_window import ENGLISH_SUB_SOURCES
 
 JST = ZoneInfo("Asia/Tokyo")
 
@@ -119,7 +120,7 @@ class SourceClaim:
     date: Optional[datetime] = None  # UTC-aware for episode_date
     date_only: bool = False
     status: Optional[str] = None     # canonical status for kind="status"
-    track: str = "sub"               # which track the claim speaks about
+    track: str = "sub"               # sub (original broadcast), english_sub, or dub
     episode_number: Optional[int] = None
     jst_weekday: Optional[int] = None  # 0=Mon .. 6=Sun, for weekly_slot
     total_episodes: Optional[int] = None
@@ -297,21 +298,16 @@ def classify_entry(
     entry.claims = claims
 
     # Live status for THIS entry's track, and sub status for parent checks.
-    entry.status_live, status_voices = consensus_status(claims, entry.track)
+    date_track = entry.track
+    if entry.track == "sub" and entry.our_source in ENGLISH_SUB_SOURCES:
+        date_track = "english_sub"
+    entry.status_live, status_voices = consensus_status(claims, date_track)
     sub_status, sub_voices = consensus_status(claims, "sub")
 
     # DB status only models the sub track, so staleness is judged against it
     # with two independent voices behind the live value.
     if (
-        entry.track == "sub"
-        and len(status_voices) >= 2
-        and entry.status_live != ST_UNKNOWN
-        and entry.db_status != entry.status_live
-    ):
-        entry.status_stale = True
-    if (
-        entry.track == "dub"
-        and len(sub_voices) >= 2
+        len(sub_voices) >= 2
         and sub_status != ST_UNKNOWN
         and entry.db_status != sub_status
     ):
@@ -320,19 +316,20 @@ def classify_entry(
             f"db status '{entry.db_status}' vs live sub status '{sub_status}'"
         )
 
-    # Gather date evidence for this specific episode on this track.
+    # The public sub column can hold either the original broadcast or the
+    # English simulcast. A Japanese broadcast weekday cannot verify the latter.
     exact = [
         c
         for c in claims
         if c.kind == "episode_date"
-        and c.track == entry.track
+        and c.track == date_track
         and c.episode_number == entry.episode_number
         and c.date is not None
     ]
     slots = [
         c
         for c in claims
-        if c.kind == "weekly_slot" and c.track == entry.track
+        if c.kind == "weekly_slot" and c.track == date_track
     ]
 
     # A row stored at exactly UTC midnight is almost always a date-only
@@ -464,6 +461,16 @@ class AuditReport:
     entries: list = field(default_factory=list)          # list[EntryAudit]
     tiers: list = field(default_factory=list)            # list[TierHealth]
     notes: list = field(default_factory=list)
+    available_titles: int = 0
+    available_entries: int = 0
+
+    def coverage(self) -> dict:
+        return {
+            "available_titles": self.available_titles,
+            "checked_titles": len({e.anime_id for e in self.entries}),
+            "available_entries": self.available_entries,
+            "checked_entries": len(self.entries),
+        }
 
     def totals(self) -> dict:
         out = {}
@@ -498,6 +505,7 @@ class AuditReport:
             "window_start": self.window_start.isoformat(),
             "window_end": self.window_end.isoformat(),
             "generated_at": self.generated_at.isoformat(),
+            "coverage": self.coverage(),
             "totals": self.totals(),
             "tiers": [t.to_dict() for t in self.tiers],
             "mismatches": [
@@ -515,11 +523,14 @@ class AuditReport:
 
     def summary_markdown(self) -> str:
         t = self.totals()
+        coverage = self.coverage()
         lines = [
             "# Schedule audit report",
             "",
             f"- Window: {self.window_start.date()} → {self.window_end.date()} (UTC)",
             f"- Generated: {self.generated_at.isoformat()}",
+            f"- Examined {coverage['checked_titles']}/{self.available_titles} titles "
+            f"and {coverage['checked_entries']}/{self.available_entries} episode releases.",
             "",
             "## Totals",
             "",
