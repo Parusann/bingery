@@ -134,7 +134,7 @@ function GuideConversation() {
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.08 * j, ...transitions.ease }}
                           >
-                            <ChatAnimeCard anime={a} />
+                            <ChatAnimeCard anime={a} responseId={t.responseId} />
                           </motion.div>
                         ))}
                       </div>

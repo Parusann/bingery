@@ -149,7 +149,8 @@ def set_watch_status(anime_id):
             return jsonify({"error": "'episodes_watched' must be a non-negative integer."}), 400
 
     def _apply(entry):
-        entry.status = status
+        if "status" in data:
+            entry.status = status
         if episodes is not None:
             entry.episodes_watched = episodes
         if "is_favorite" in data:
@@ -158,6 +159,7 @@ def set_watch_status(anime_id):
             entry.notes = (data["notes"] or "")[:1000]
 
     entry = db.session.query(WatchlistEntry).filter_by(user_id=user_id, anime_id=anime_id).first()
+    previous_status = entry.status if entry else None
     if entry:
         _apply(entry)
     else:
@@ -173,7 +175,8 @@ def set_watch_status(anime_id):
 
     from routes.contributions import attribute_watch_status
     try:
-        attribute_watch_status(user_id, anime_id, status)
+        if previous_status != entry.status:
+            attribute_watch_status(user_id, anime_id, entry.status)
         db.session.commit()
     except IntegrityError:
         # Concurrent first-write for this (user, anime): adopt the winner's
@@ -182,8 +185,10 @@ def set_watch_status(anime_id):
         entry = db.session.query(WatchlistEntry).filter_by(user_id=user_id, anime_id=anime_id).first()
         if entry is None:
             return jsonify({"error": "Concurrent update — please retry."}), 409
+        previous_status = entry.status
         _apply(entry)
-        attribute_watch_status(user_id, anime_id, status)
+        if previous_status != entry.status:
+            attribute_watch_status(user_id, anime_id, entry.status)
         db.session.commit()
     return jsonify({"entry": entry.to_dict(include_anime=True)}), 200
 

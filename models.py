@@ -145,6 +145,13 @@ class GuideExample(db.Model):
     created_at = db.Column(db.DateTime, nullable=False)
 
 
+class GuidePickOutcome(db.Model):
+    response_id = db.Column(db.String(32), db.ForeignKey("guide_example.response_id", ondelete="CASCADE"), primary_key=True)
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    action = db.Column(db.String(16), primary_key=True)
+    created_at = db.Column(db.DateTime, nullable=False)
+
+
 class PickOutcome(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("training_consent.user_id", ondelete="CASCADE"), primary_key=True)
     anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)

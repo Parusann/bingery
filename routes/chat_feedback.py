@@ -1,11 +1,10 @@
 """Feedback receipts let a viewer choose which Guide exchanges to save."""
 from datetime import datetime, timezone
-from uuid import uuid4
 
 from flask import current_app, jsonify
 from itsdangerous import BadData, URLSafeSerializer
 from sqlalchemy import delete, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from models import ChatFeedback, db
 from utils.ai_provider import AIProvider, get_provider_name
@@ -30,7 +29,7 @@ def issue_feedback_token(user_id: int | None, prompt: str, reply: dict, provider
     # the receipt, never the internal system prompt, tool calls or history.
     model = getattr(provider, "model", None)
     receipt = {
-        "response_id": uuid4().hex,
+        "response_id": reply["response_id"],
         "user_id": user_id,
         "provider": get_provider_name(),
         "model": model if isinstance(model, str) else None,
@@ -42,7 +41,12 @@ def issue_feedback_token(user_id: int | None, prompt: str, reply: dict, provider
     }
     if started is not None:
         from routes.contributions import collect_reply
-        collect_reply(receipt, started)
+        try:
+            collect_reply(receipt, started)
+        except SQLAlchemyError as exc:
+            db.session.rollback()
+            # SQL errors can include a private conversation in bound parameters.
+            current_app.logger.warning("Guide contribution write failed (%s)", type(exc).__name__)
     return _serializer().dumps(receipt)
 
 

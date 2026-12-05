@@ -36,6 +36,17 @@ def remove_vote(client, token, headers=None):
     return client.delete("/api/chat/feedback", json={"feedback_token": token}, headers=headers)
 
 
+def test_collection_failure_still_returns_a_rateable_reply(client, provider, auth_headers, monkeypatch, caplog):
+    from sqlalchemy.exc import OperationalError
+    headers, _ = auth_headers
+    def unavailable(receipt, started):
+        raise OperationalError("insert", {"prompt": "PRIVATE_EXAMPLE"}, RuntimeError())
+    monkeypatch.setattr("routes.contributions.collect_reply", unavailable)
+    token = ask(client, headers)
+    assert vote(client, token, headers, rating="like").status_code == 200
+    assert "Guide contribution write failed" in caplog.text and "PRIVATE_EXAMPLE" not in caplog.text
+
+
 def test_guest_can_rate_two_identical_replies_independently(client, provider):
     first = ask(client)
     second = ask(client)

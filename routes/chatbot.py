@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from uuid import uuid4
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_request
 from flask_jwt_extended.exceptions import NoAuthorizationError
@@ -329,6 +330,7 @@ def chat_message():
                 "stop_reason": resp.stop_reason,
             }
             if cleaned or refs or options or seed_anime:
+                reply["response_id"] = uuid4().hex
                 reply["feedback_token"] = issue_feedback_token(user_id, user_msg, reply, provider, started)
             return jsonify(reply)
 

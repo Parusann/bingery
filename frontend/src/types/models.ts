@@ -130,6 +130,7 @@ export interface ChatFeedback {
 
 export interface ChatResponse {
   response: string;
+  response_id?: string;
   feedback_token?: string;
   suggested_anime?: ChatAnimeRef[];
   suggested_actions?: string[];

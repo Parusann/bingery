@@ -17,6 +17,7 @@ interface Turn {
   role: ChatRole;
   content: string;
   feedbackToken?: string;
+  responseId?: string;
   feedback?: ChatFeedback;
   extra?: TurnExtra;
   failed?: boolean;
@@ -58,6 +59,7 @@ export function useChat(seed: Turn[] = []) {
           role: "assistant",
           content: res.response,
           feedbackToken: res.feedback_token,
+          responseId: res.response_id,
           extra: hasAnime || hasActions || hasSeed
             ? {
                 anime: hasAnime ? res.suggested_anime : undefined,

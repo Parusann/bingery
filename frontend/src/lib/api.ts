@@ -202,7 +202,10 @@ export const api = {
 
   getConsent: () => request<{enabled: boolean}>("/taste/contributions"),
   setConsent: (enabled: boolean) => request<{enabled: boolean}>("/taste/contributions", { method: "PUT", body: JSON.stringify({enabled}) }),
-  pick: (id: number, surface: string, action: string) => request<{ok: boolean}>(`/taste/picks/${id}`, {method: "POST", body: JSON.stringify({surface, action})}),
+  pick: (id: number, surface: string, action: string, responseId?: string) =>
+    request<{ok: boolean}>(`/taste/picks/${id}`, {
+      method: "POST", body: JSON.stringify({surface, action, response_id: responseId}),
+    }),
   tastePreview: (ids: number[], save = false) => request<Pick<RecommendationsResponse, "recommendations">>("/taste/preview?" + ids.map(id => "seed=" + id).join("&"), {method: save ? "PUT" : "GET"}),
   getRecs: () => request<RecommendationsResponse>("/recommend/for-me"),
 

@@ -31,3 +31,10 @@ if __name__ == "__main__":
         print(
             "Surface, unique exposed viewer/title pairs, later saved or started:", *row
         )
+    for row in db.execute("""
+        select g.model, g.prompt_version, p.action, count(*), count(distinct g.response_id)
+        from guide_pick_outcome p join guide_example g on g.response_id=p.response_id
+        join training_consent c on c.user_id=g.user_id and c.version=g.consent_version
+        group by g.model, g.prompt_version, p.action order by 1, 2, 3
+    """):
+        print("Guide model, prompt version, card action, reply/title pairs, distinct replies:", *row)

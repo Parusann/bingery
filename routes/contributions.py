@@ -14,6 +14,7 @@ from models import (
     Anime,
     TrainingConsent,
     GuideExample,
+    GuidePickOutcome,
     PickOutcome,
     TitlePreference,
     WatchlistEntry,
@@ -53,6 +54,9 @@ def contributions():
                 .on_conflict_do_nothing(index_elements=["user_id"])
             )
         else:
+            GuidePickOutcome.query.filter(GuidePickOutcome.response_id.in_(
+                select(GuideExample.response_id).where(GuideExample.user_id == uid)
+            )).delete(synchronize_session=False)
             TrainingConsent.query.filter_by(user_id=uid).delete()
             GuideExample.query.filter_by(user_id=uid).delete()
             PickOutcome.query.filter_by(user_id=uid).delete()
@@ -127,7 +131,7 @@ def avoided_genres(uid):
 
 
 def attribute_watch_status(uid, anime_id, status):
-    action = {"plan_to_watch": "save", "watching": "watching", "completed": "seen"}.get(
+    action = {"plan_to_watch": "save", "watching": "watching", "completed": "completed"}.get(
         status
     )
     if action:
@@ -161,6 +165,24 @@ def record_outcome(uid, anime_id, surface, action):
     )
 
 
+def record_guide_pick(uid, anime_id, response_id, action):
+    if not isinstance(response_id, str) or not re.fullmatch(r"[0-9a-f]{32}", response_id):
+        return
+    example = select(GuideExample.response_id).join(
+        TrainingConsent, GuideExample.user_id == TrainingConsent.user_id
+    ).where(GuideExample.response_id == response_id, GuideExample.user_id == uid,
+            GuideExample.consent_version == TrainingConsent.version,
+            TrainingConsent.version == CONSENT_VERSION)
+    suggested = db.session.execute(example.with_only_columns(GuideExample.anime_ids)).scalar_one_or_none()
+    if not suggested or anime_id not in suggested:
+        return
+    maker = pg_insert if db.engine.dialect.name == "postgresql" else sqlite_insert
+    db.session.execute(maker(GuidePickOutcome).from_select(
+        ["response_id", "anime_id", "action", "created_at"],
+        example.add_columns(literal(anime_id), literal(action), literal(now())),
+    ).on_conflict_do_nothing())
+
+
 @bp.post("/picks/<int:anime_id>")
 @jwt_required()
 def choose_pick(anime_id):
@@ -190,6 +212,10 @@ def choose_pick(anime_id):
         PickOutcome.query.filter_by(
             user_id=uid, anime_id=anime_id, action="less"
         ).delete()
+        GuidePickOutcome.query.filter(
+            GuidePickOutcome.anime_id == anime_id, GuidePickOutcome.action == "less",
+            GuidePickOutcome.response_id.in_(select(GuideExample.response_id).where(GuideExample.user_id == uid)),
+        ).delete(synchronize_session=False)
     elif action in ("save", "seen", "watching"):
         status = {"save": "plan_to_watch", "seen": "completed", "watching": "watching"}[
             action
@@ -209,6 +235,9 @@ def choose_pick(anime_id):
                 statement.on_conflict_do_update(index_elements=keys, set_=attrs)
             )
     if action != "undo_less":
-        record_outcome(uid, anime_id, surface, action)
+        outcome = "already_seen" if action == "seen" else action
+        record_outcome(uid, anime_id, surface, outcome)
+        if surface == "guide":
+            record_guide_pick(uid, anime_id, data.get("response_id"), outcome)
     db.session.commit()
     return jsonify(ok=True)

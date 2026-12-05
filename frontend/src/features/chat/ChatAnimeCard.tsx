@@ -4,7 +4,7 @@ import type { ChatAnimeRef } from "@/types/models";
 import { Badge } from "@/design/Badge";
 import { genreColor } from "@/lib/genres";
 
-export function ChatAnimeCard({ anime }: { anime: ChatAnimeRef }) {
+export function ChatAnimeCard({ anime, responseId }: { anime: ChatAnimeRef; responseId?: string }) {
   const inner = (
     <div className="group flex gap-3.5 p-3 rounded-xl border border-amber/20 bg-surface backdrop-blur-md hover:border-amber/55 hover:bg-amber/[0.06] hover:-translate-y-px transition-all duration-200 shadow-e1">
       {anime.image_url ? (
@@ -47,7 +47,7 @@ export function ChatAnimeCard({ anime }: { anime: ChatAnimeRef }) {
       {inner}
     </Link>
       {anime.reason && <p className="text-sm text-text-muted mt-2">{anime.reason}</p>}
-      <PickActions id={anime.id} surface="guide" />
+      <PickActions id={anime.id} surface="guide" responseId={responseId} />
     </div>
   ) : (
     inner

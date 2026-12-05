@@ -3,6 +3,7 @@ from models import (
     Anime,
     AnimeEdition,
     GuideExample,
+    GuidePickOutcome,
     PickOutcome,
     WatchlistEntry,
     Episode,
@@ -56,6 +57,54 @@ def test_collection_is_prospective_optional_and_revocable(client, auth_headers):
     client.put("/api/taste/contributions", json={"enabled": False}, headers=headers)
     assert GuideExample.query.count() == PickOutcome.query.count() == 0
     assert WatchlistEntry.query.one().status == "watching"
+
+
+def test_guide_outcomes_belong_to_the_consented_reply_and_visible_title(client, auth_headers):
+    from flask_jwt_extended import create_access_token
+    from models import User
+
+    headers, user = auth_headers
+    other = User(username="another", email="other@example.test", password_hash="unused")
+    title, unrelated = Anime(title="The pick"), Anime(title="Other title")
+    db.session.add_all([title, unrelated, other])
+    db.session.commit()
+    other_headers = {"Authorization": "Bearer " + create_access_token(identity=str(other.id))}
+    for session in (headers, other_headers):
+        client.put("/api/taste/contributions", headers=session, json={"enabled": True})
+
+    first, second = "a" * 32, "b" * 32
+    for response_id in (first, second):
+        collect_reply(dict(response_id=response_id, user_id=user.id, prompt="Find a show",
+                           response="Try the pick", provider="test", model="v1",
+                           response_context={"suggested_anime": [{"id": title.id}]}), now())
+
+    def pick(response_id, action, anime_id=None, session=None):
+        response = client.post(f"/api/taste/picks/{anime_id or title.id}", headers=session or headers,
+                               json={"surface": "guide", "action": action, "response_id": response_id})
+        assert response.status_code == 200
+
+    pick(first, "shown")
+    pick(first, "shown")
+    pick(second, "shown")
+    pick(second, "seen")
+    pick(first, "save", unrelated.id)
+    pick(first, "save", session=other_headers)
+    pick(first, "less")
+    pick(first, "undo_less")
+    assert {(o.response_id, o.action) for o in GuidePickOutcome.query.all()} == {
+        (first, "shown"), (second, "shown"), (second, "already_seen")}
+    # An edit to notes or progress cannot create a second status transition.
+    path = f"/api/watchlist/anime/{title.id}"
+    client.post(path, json={"notes": "Remember episode 3"}, headers=headers)
+    assert WatchlistEntry.query.filter_by(user_id=user.id, anime_id=title.id).one().status == "completed"
+    assert not PickOutcome.query.filter_by(user_id=user.id, action="completed").count()
+    for status in ("watching", "completed"):
+        client.post(path, json={"status": status}, headers=headers)
+    assert PickOutcome.query.filter_by(user_id=user.id, action="completed").count() == 1
+    client.put("/api/taste/contributions", headers=headers, json={"enabled": False})
+    client.put("/api/taste/contributions", headers=headers, json={"enabled": True})
+    pick(first, "shown")
+    assert GuidePickOutcome.query.count() == 0
 
 
 def test_public_filters_and_private_calendar(client, auth_headers):
