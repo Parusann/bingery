@@ -150,6 +150,19 @@ _ROOT_NOISE = re.compile(
     re.IGNORECASE,
 )
 
+_PROMO_SUFFIX = re.compile(
+    r"\b(?:PVs?|(?:teaser\s+)?trailers?|promotional\s+videos?)"
+    r"(?:\s*(?:#\s*)?\d+)?\s*[)\]]?\s*$", re.IGNORECASE,
+)
+
+
+def _extra_kind(anime):
+    if any(_PROMO_SUFFIX.search(name) for name in (anime.title, anime.title_english) if name):
+        return "promo"
+    if anime.edition and anime.edition.format == "Music":
+        return "music"
+    return None
+
 
 def title_root(title: str) -> str:
     """Franchise fallback key: 'Re:Zero Season 2' -> 're:zero'. Never empty —
@@ -302,13 +315,14 @@ def similar_to(
     seed_feat = _feature_for(seed, tag_index, fan_index, score_index)
     fam_anilist = franchise_anilist_ids(seed, allow_network=franchise_network)
     seed_root = title_root(seed.title)
+    seed_extra = _extra_kind(seed)
 
     query = db.session.query(Anime)
     query = exclude_hard_blocked(query)
     if not include_nsfw:
         query = exclude_soft_blocked(query)
     candidates = query.options(
-        load_only(Anime.id, Anime.anilist_id, Anime.title, Anime.studio, Anime.source,
+        load_only(Anime.id, Anime.anilist_id, Anime.title, Anime.title_english, Anime.studio, Anime.source,
                   Anime.episodes, Anime.year, Anime.api_score),
         selectinload(Anime.official_genres),
     ).order_by(Anime.id).yield_per(300)
@@ -357,6 +371,9 @@ def similar_to(
                 franchise_ids.append(c.id)
             continue
         if c.id in excluded_user_ids:
+            continue
+        extra = _extra_kind(c)
+        if extra and extra != seed_extra:
             continue
         # Similar-title picks should start where a viewer can enter that series.
         if c.edition and c.edition.franchise != c.anilist_id and not c.edition.start_here:

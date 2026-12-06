@@ -30,16 +30,26 @@ def apply(connection, records):
         if anime_id in seen:
             raise ValueError(f"Duplicate editorial entry for {record['title']}")
         seen.add(anime_id)
-        if not record["source"].startswith("https://") or not record["synopsis"].strip():
+        synopsis = (record.get("synopsis") or "").strip()
+        themes = record.get("themes", [])
+        if not record["source"].startswith("https://") or not (synopsis or themes):
             raise ValueError(f"Missing editorial evidence for {record['title']}")
         if record.get("cover") and not all(record[k].startswith("https://") for k in ("cover", "cover_source")):
             raise ValueError(f"Invalid cover or source for {record['title']}")
-        for field, value in (("synopsis", record["synopsis"]), ("image_url", record.get("cover")), ("year", record.get("year"))):
+        for field, value in (("synopsis", synopsis or None), ("image_url", record.get("cover")), ("year", record.get("year"))):
             if value is None:
                 continue
             counts[field] += connection.execute(
                 f"update anime set {field}=?, updated_at=CURRENT_TIMESTAMP "
                 f"where id=? and nullif(trim({field}), '') is null", (value, anime_id)
+            ).rowcount
+        for theme in themes:
+            tag = connection.execute("select id from tags where name=?", (theme,)).fetchone()
+            if not tag:
+                raise ValueError(f"Unknown catalog theme {theme}")
+            counts["themes"] += connection.execute(
+                "insert into anime_tags(anime_id,tag_id,rank) values(?,?,50) "
+                "on conflict(anime_id,tag_id) do nothing", (anime_id, tag[0]),
             ).rowcount
     return dict(counts)
 

@@ -1,9 +1,36 @@
 import gzip
 import json
+import sqlite3
 
 from models import Anime, Genre, Tag, db
 from scripts.backfill_catalog import export_changes, prepare, run_import
 from utils import similarity
+
+
+def test_missing_editions_follow_reviewed_parents_and_skip_conflicts(tmp_path):
+    from scripts.apply_catalog_details import fill_missing_editions
+
+    database = tmp_path / "catalog.sqlite"
+    with sqlite3.connect(database) as conn:
+        conn.executescript("""
+            create table anime(id integer primary key, anilist_id integer, mal_id integer);
+            create table anime_edition(anime_id integer primary key, format text, start_here integer, franchise integer);
+            insert into anime values (1,101,201),(2,102,202),(3,103,203),(4,104,204);
+            insert into anime_edition values(1,'TV',0,99);
+        """)
+    source = tmp_path / "editions.jsonl"
+    title = {"english": None, "romaji": "An installment"}
+    records = [{"id": aid, "idMal": mal, "parents": parent, "format": "TV", "title": title}
+               for aid, mal, parent in ((103, 203, [102]), (102, 202, [101]), (104, 700, []))]
+    source.write_text("\n".join(map(json.dumps, records)), encoding="utf8")
+    expected = {"added": 2, "already_present": 0, "unresolved": 1, "unknown_format": 0}
+    assert fill_missing_editions(database, source, preview=True) == expected
+    assert fill_missing_editions(database, source, preview=False) == expected
+    assert fill_missing_editions(database, source, preview=True)["added"] == 0
+    with sqlite3.connect(database) as conn:
+        assert conn.execute("select anime_id,start_here,franchise from anime_edition order by anime_id").fetchall() == [
+            (1, 0, 99), (2, 0, 99), (3, 0, 99),
+        ]
 
 
 def test_imported_show_can_be_found_and_recommended(client, app, tmp_path, monkeypatch):

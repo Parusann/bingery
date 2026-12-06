@@ -59,6 +59,25 @@ def test_sync_persists_and_replaces_tags(app):
         assert [(l.tag.name, l.rank) for l in a.tag_links] == [("Tragedy", 71)]
 
 
+@pytest.mark.parametrize("restriction", ["Ecchi", "Erotica", "Hentai"])
+def test_sparse_provider_metadata_keeps_reviewed_tags_and_visibility(app, client, restriction):
+    from utils.anilist import sync_anime_to_db
+
+    with app.app_context():
+        data = {"anilist_id": 998, "title": "Reviewed edition", "genres": ["Drama", restriction],
+                "tags": [{"name": "Medicine", "rank": 50}]}
+        a = sync_anime_to_db(data)
+        db.session.commit()
+        for incoming, expected in (([], {"Drama", restriction}), (["Action"], {"Action", restriction})):
+            sync_anime_to_db({**data, "genres": incoming, "tags": []})
+            db.session.commit()
+            assert {g.name for g in a.official_genres} == expected
+            assert [(link.tag.name, link.rank) for link in a.tag_links] == [("Medicine", 50)]
+    for opted_in in ("false", "true"):
+        matches = client.get("/api/anime", query_string={"search": "Reviewed edition", "include_nsfw": opted_in})
+        assert bool(matches.get_json()["anime"]) == (restriction == "Ecchi" and opted_in == "true")
+
+
 def test_sync_survives_duplicate_mal_id(app):
     """AniList occasionally maps two entries to one MAL id. The sync must
     skip the conflicting mal_id (keeping the original owner) instead of

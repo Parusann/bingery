@@ -2,7 +2,7 @@
 
 Two tiers:
 
-* HARD_BLOCKED_GENRES — always filtered out, no opt-in. Hentai stays hidden
+* HARD_BLOCKED_GENRES — always filtered out, no opt-in. These genres stay hidden
   even if the caller sends ``?include_nsfw=true``.
 * SOFT_BLOCKED_GENRES — hidden by default; the global Header toggle and the
   ``?include_nsfw=true`` query string flip these on.
@@ -17,7 +17,7 @@ from models import db, Anime, Genre, anime_genres
 
 
 # Always excluded from list endpoints regardless of toggle state.
-HARD_BLOCKED_GENRES: tuple[str, ...] = ("Hentai",)
+HARD_BLOCKED_GENRES: tuple[str, ...] = ("Hentai", "Erotica")
 
 # Hidden by default; revealed when the caller opts in via ``?include_nsfw=true``.
 SOFT_BLOCKED_GENRES: tuple[str, ...] = ("Ecchi",)

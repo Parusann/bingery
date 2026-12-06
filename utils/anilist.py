@@ -744,9 +744,14 @@ def sync_anime_to_db(anime_data: dict) -> "Anime":
                 anime.title_aliases.append(AnimeTitleAlias(title=title))
                 known.add(title.casefold())
 
-    # Sync official genres
-    anime.official_genres.clear()
-    for genre_name in anime_data.get("genres", []):
+    # A provider can omit genres or classify an edition differently from the catalog.
+    from utils.nsfw import HARD_BLOCKED_GENRES, SOFT_BLOCKED_GENRES
+
+    genres = anime_data.get("genres") or []
+    if genres:
+        retained = set(HARD_BLOCKED_GENRES + SOFT_BLOCKED_GENRES) - set(genres)
+        anime.official_genres[:] = [genre for genre in anime.official_genres if genre.name in retained]
+    for genre_name in dict.fromkeys(genres):
         genre = Genre.query.filter_by(name=genre_name).first()
         if not genre:
             genre = Genre(name=genre_name, category="standard")
@@ -754,11 +759,13 @@ def sync_anime_to_db(anime_data: dict) -> "Anime":
             db.session.flush()
         anime.official_genres.append(genre)
 
-    # Sync tags (mirrors the genre upsert: replace links wholesale)
+    # Preserve reviewed themes while the provider has no ranked tags for a new title.
     from models import Tag, AnimeTag
 
-    anime.tag_links.clear()
-    for t in anime_data.get("tags", []):
+    tags = anime_data.get("tags") or []
+    if tags:
+        anime.tag_links.clear()
+    for t in tags:
         tag = Tag.query.filter_by(name=t["name"]).first()
         if not tag:
             tag = Tag(name=t["name"], category=t.get("category", ""))

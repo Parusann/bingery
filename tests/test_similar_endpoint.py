@@ -82,6 +82,34 @@ def test_similar_limit_respected_and_clamped(client, app):
     assert len(r.get_json()["similar"]) <= 24
 
 
+def test_series_picks_exclude_promos_and_music_videos(client, app):
+    from models import Anime, AnimeEdition, db
+
+    def add(title):
+        return _mk(app, title, {}, ["Fantasy"])
+
+    story = add("The Portal Doctor")
+    other_story = add("Trailer Park Chronicles")
+    teaser = add("HOLOLIVE ALTERNATIVE Teaser PVs")
+    trailer = add("Official Preview")
+    song = add("Moonlit Song")
+    music = add("Evening Song")
+    with app.app_context():
+        db.session.get(Anime, trailer).title_english = "Other World Trailer #2"
+        for anime_id in (song, music):
+            external_id = 1000 + anime_id
+            db.session.get(Anime, anime_id).anilist_id = external_id
+            db.session.add(AnimeEdition(anime_id=anime_id, format="Music", franchise=external_id, start_here=False))
+        db.session.commit()
+
+    def picks(anime_id):
+        return {a["id"] for a in client.get(f"/api/anime/{anime_id}/similar").get_json()["similar"]}
+
+    assert picks(story) == {other_story}
+    assert trailer in picks(teaser)
+    assert music in picks(song)
+
+
 def test_similar_personalizes_when_authed(client, app):
     from flask_jwt_extended import create_access_token
 
