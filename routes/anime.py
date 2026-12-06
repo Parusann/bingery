@@ -3,6 +3,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_req
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from models import db, Anime, Genre, Rating, FanGenreVote, anime_genres, WatchlistEntry, serialize_catalog_page
+from utils.catalog_search import paginate_catalog
 from utils.nsfw import HARD_BLOCKED_GENRES, maybe_exclude_nsfw
 
 anime_bp = Blueprint("anime", __name__, url_prefix="/api/anime")
@@ -85,7 +86,7 @@ def list_anime():
     ordering = sort_column.asc() if order == "asc" else sort_column.desc()
     query = query.options(selectinload(Anime.official_genres),selectinload(Anime.edition)).order_by(*relevance, ordering.nullslast(), Anime.id)
 
-    paginated = query.paginate(page=page, per_page=per_page, error_out=False)
+    paginated = paginate_catalog(query, page, per_page)
 
     return jsonify({
         "anime": serialize_catalog_page(paginated.items),

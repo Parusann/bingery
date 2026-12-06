@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from sqlalchemy.orm import selectinload
 from models import db, Anime, Genre, anime_genres, serialize_catalog_page
+from utils.catalog_search import paginate_catalog
 from utils.nsfw import maybe_exclude_nsfw
 
 search_bp = Blueprint("search", __name__, url_prefix="/api/search")
@@ -95,7 +96,7 @@ def full_search():
         query = query.order_by(Anime.api_score.desc().nullslast())
 
     query = query.options(selectinload(Anime.official_genres)).order_by(Anime.id)
-    paginated = query.distinct().paginate(page=page, per_page=per_page, error_out=False)
+    paginated = paginate_catalog(query.distinct(), page, per_page)
 
     return jsonify({
         "results": serialize_catalog_page(paginated.items),
