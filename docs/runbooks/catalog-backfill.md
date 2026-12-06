@@ -21,3 +21,13 @@ The importer resolves stable title identifiers across providers. It commits in s
 New records use the source's release data and known genres. Released titles use the source's arithmetic mean on its 1–10 scale when its statistics show more than one distinct rating. Unrated titles can still match by genre, tag, year or length. An English alias matching the Anime-Planet title slug can serve as the English display name. Matching terms from Bingery's existing tag vocabulary receive a uniform recommendation weight of 50.
 
 For a specific verified AniList ID, use `python sync_anilist.py --ids 126403 156092 137667`. This fetches full title metadata, including the synopsis, posters and seasonal release data when available. Run it in the environment that owns the target database.
+
+## Reviewed descriptions and cover art
+
+Store original spoiler-light summaries and their edition-specific sources in a dated manifest under `reports/catalog-editorial/`. For a music video with no standalone poster, record the publisher’s matching single artwork and its source page. Preview the manifest against the catalog on the database host.
+
+```sh
+python scripts/apply_catalog_editorial.py /data/bingery.db reports/catalog-editorial/2026-12-05.json
+```
+
+Add `--apply` to fill the empty fields. Every supplied provider ID must resolve to the same edition. A second preview should report zero changes. Check the updated fields through the public title API.

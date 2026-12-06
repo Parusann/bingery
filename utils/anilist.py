@@ -705,6 +705,8 @@ def sync_anime_to_db(anime_data: dict) -> "Anime":
             "api_score", "popularity", "year", "season", "episodes", "studio",
             "image_url", "banner_url", "status", "source",
         ]:
+            if key in ("synopsis", "image_url") and not (anime_data.get(key) or "").strip():
+                continue
             if anime_data.get(key) is not None:
                 setattr(anime, key, anime_data[key])
         if mal_id:
