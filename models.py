@@ -299,6 +299,21 @@ class Anime(db.Model):
     fan_genre_votes = db.relationship("FanGenreVote", backref="anime", lazy="dynamic")
 
     @classmethod
+    def title_relevance(cls, text):
+        fields = (cls.title, cls.title_english, cls.title_japanese)
+        normalized = title_key(text)
+        literal_match = db.or_(*(db.func.lower(f) == text.lower() for f in fields))
+        alias_match = db.func.lower(AnimeTitleAlias.title) == text.lower()
+        cases = [(literal_match, 0)]
+        if len(normalized) >= 2 and not any(c in text for c in "%_"):
+            cases.append((db.or_(*(catalog_title_key(f) == normalized for f in fields)), 1))
+            alias_match = db.or_(alias_match, catalog_title_key(AnimeTitleAlias.title) == normalized)
+        aliases = db.select(AnimeTitleAlias.anime_id).where(alias_match)
+        return db.case(*cases, (cls.id.in_(aliases), 2),
+                       (db.or_(*(f.istartswith(text, autoescape=True) for f in fields)), 3),
+                       else_=4)
+
+    @classmethod
     def title_matches(cls, text):
         """Literal substring matching across display, native and alternate names."""
         normalized = title_key(text)

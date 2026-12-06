@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
 from sqlalchemy.orm import selectinload
-from models import db, Anime, AnimeTitleAlias, Genre, anime_genres, serialize_catalog_page
+from models import db, Anime, Genre, anime_genres, serialize_catalog_page
 from utils.nsfw import maybe_exclude_nsfw
 
 search_bp = Blueprint("search", __name__, url_prefix="/api/search")
@@ -24,16 +24,7 @@ def autocomplete():
         .options(selectinload(Anime.official_genres),selectinload(Anime.edition))
         .filter(Anime.title_matches(q))
         .order_by(
-            db.case(
-                (db.or_(db.func.lower(Anime.title_english) == q.lower(),
-                        db.func.lower(Anime.title) == q.lower(),
-                        db.func.lower(Anime.title_japanese) == q.lower()), 0),
-                (Anime.id.in_(db.select(AnimeTitleAlias.anime_id).where(
-                    db.func.lower(AnimeTitleAlias.title) == q.lower())), 1),
-                (Anime.title_english.istartswith(q, autoescape=True), 2),
-                (Anime.title.istartswith(q, autoescape=True), 3),
-                else_=4,
-            ),
+            Anime.title_relevance(q),
             Anime.api_score.desc().nullslast(),
             Anime.id,
         )

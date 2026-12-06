@@ -20,7 +20,7 @@ def list_anime():
     genres = {name.strip() for name in request.args.getlist("genre") if name.strip()}
     fan_genres = {name.strip() for name in request.args.getlist("fan_genre") if name.strip()}
     match_all = request.args.get("gmode") == "all"
-    sort_by = request.args.get("sort", "api_score")
+    sort_by = request.args.get("sort", "relevance" if search else "api_score")
     order = request.args.get("order", "desc")
 
     from models import AnimeEdition
@@ -75,14 +75,15 @@ def list_anime():
             "episodes": Anime.episodes,
         }.get(sort_by, Anime.api_score)
 
+    relevance = [Anime.title_relevance(search)] if search and sort_by == "relevance" else []
     if 'group' in quick:
         # Group after filtering, before pagination, so page counts stay accurate.
         ranked = query.outerjoin(AnimeEdition).with_entities(Anime.id.label('id'),
             func.row_number().over(partition_by=func.coalesce(AnimeEdition.franchise, -Anime.id),
-                order_by=(AnimeEdition.start_here.desc(), Anime.year.asc().nullslast(), Anime.id)).label('position')).subquery()
+                order_by=(*relevance, AnimeEdition.start_here.desc(), Anime.year.asc().nullslast(), Anime.id)).label('position')).subquery()
         query = query.filter(Anime.id.in_(db.select(ranked.c.id).where(ranked.c.position == 1)))
     ordering = sort_column.asc() if order == "asc" else sort_column.desc()
-    query = query.options(selectinload(Anime.official_genres),selectinload(Anime.edition)).order_by(ordering.nullslast(), Anime.id)
+    query = query.options(selectinload(Anime.official_genres),selectinload(Anime.edition)).order_by(*relevance, ordering.nullslast(), Anime.id)
 
     paginated = query.paginate(page=page, per_page=per_page, error_out=False)
 

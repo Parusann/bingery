@@ -5,6 +5,28 @@ from sqlalchemy import event
 from models import db, Anime, FanGenreVote, Genre, Rating, User
 
 
+def test_exact_title_and_alias_outrank_higher_scoring_specials(client):
+    from models import AnimeEdition, AnimeTitleAlias
+    from routes.chatbot import _resolve_title
+
+    main = Anime(title="Guimi Zhi Zhu", title_english="Lord of Mysteries", api_score=7)
+    special = Anime(title="Lord of Mysteries Specials", api_score=9)
+    db.session.add_all([main, special])
+    db.session.flush()
+    db.session.add(AnimeTitleAlias(anime_id=main.id, title="Alternate; Title"))
+    db.session.add_all([AnimeEdition(anime_id=a.id, format="TV", franchise=main.id, start_here=a==main)
+                        for a in (main, special)])
+    db.session.commit()
+    for text in ("Lord of Mysteries", "Lord of Mysteries!", "Alternate Title"):
+        assert client.get("/api/anime", query_string={"search": text, "per_page": 1}).json["anime"][0]["id"] == main.id
+        assert client.get("/api/search/autocomplete", query_string={"q": text}).json["results"][0]["id"] == main.id
+        assert _resolve_title(text).id == main.id
+    params = {"search": "Lord of Mysteries", "sort": "api_score"}
+    assert client.get("/api/anime", query_string=params).json["anime"][0]["id"] == special.id
+    params = {"search": "Lord of Mysteries Specials", "filter": "group"}
+    assert client.get("/api/anime", query_string=params).json["anime"][0]["id"] == special.id
+
+
 def test_top_negative_limit_clamped(client, app, auth_headers):
     _headers, user = auth_headers
     with app.app_context():

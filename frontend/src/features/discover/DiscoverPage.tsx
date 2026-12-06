@@ -16,7 +16,8 @@ export function DiscoverPage() {
   const fanGenres = [...new Set(params.getAll("fan_genre").map((name) => name.trim()).filter(Boolean))];
   const count = genres.length + fanGenres.length;
   const genreMode = count > 1 && params.get("gmode") === "all" ? "all" : "any";
-  const sort = SORTS.find((option) => option.value === params.get("sort")) ?? SORTS[0];
+  const sortOptions = search ? [{ value: "relevance", label: "Best match" }, ...SORTS] : SORTS;
+  const sort = sortOptions.find((option) => option.value === params.get("sort")) ?? sortOptions[0];
   const filters = params.getAll("filter");
   const quickFilters = [["starter", "Good place to start"], ["group", "Group franchises"], ["finished", "Finished"], ["short", "12 episodes or fewer"], ["movie", "Movie"]];
   function toggleFilter(key: string) {
@@ -102,8 +103,8 @@ export function DiscoverPage() {
             {filtered && <button type="button" className="catalog-reset" onClick={resetFilters}>
               <RotateCcw size={14} aria-hidden /> Reset
             </button>}
-            <GlassSelect label="Sort by" value={sort.value} options={SORTS}
-              onChange={(next) => update("sort", next === SORTS[0].value ? "" : next)} />
+            <GlassSelect label="Sort by" value={sort.value} options={sortOptions}
+              onChange={(next) => update("sort", next === sortOptions[0].value ? "" : next)} />
           </div>
         </div>
         {isError && !data ? (

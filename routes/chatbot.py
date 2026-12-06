@@ -30,9 +30,7 @@ _BOLD_TITLE_RE = re.compile(r"\*\*([^*\n]{2,100}?)\*\*")
 _OPTIONS_RE = re.compile(r"\[OPTIONS:\s*([^\]\n]+?)\s*\]")
 
 def _resolve_title(title: str) -> Anime | None:
-    """Best-effort lookup: exact title or title_english match, else fuzzy
-    substring match, ranked by api_score so popular entries win.
-    """
+    """Resolve a card using the same title and alias ranking as Discover."""
     title = title.strip()
     if not title:
         return None
@@ -40,24 +38,20 @@ def _resolve_title(title: str) -> Anime | None:
     exact = (
         Anime.query.filter(
             db.or_(
-                Anime.title.ilike(title),
-                Anime.title_english.ilike(title),
+                db.func.lower(Anime.title) == title.lower(),
+                db.func.lower(Anime.title_english) == title.lower(),
+                db.func.lower(Anime.title_japanese) == title.lower(),
             )
         )
-        .order_by(Anime.api_score.desc().nullslast())
+        .order_by(Anime.api_score.desc().nullslast(), Anime.id)
         .first()
     )
     if exact:
         return exact
     # Fuzzy substring fallback.
     return (
-        Anime.query.filter(
-            db.or_(
-                Anime.title.ilike(f"%{title}%"),
-                Anime.title_english.ilike(f"%{title}%"),
-            )
-        )
-        .order_by(Anime.api_score.desc().nullslast())
+        Anime.query.filter(Anime.title_matches(title))
+        .order_by(Anime.title_relevance(title), Anime.api_score.desc().nullslast(), Anime.id)
         .first()
     )
 

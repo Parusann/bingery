@@ -152,7 +152,7 @@ def execute_tool(tool_name, tool_input, user_id=None):
         # that's the contract the model writes calls against.
         if tool_input.get("title"):
             q = tool_input["title"]
-            query = query.filter(Anime.title_matches(q))
+            query = query.filter(Anime.title_matches(q)).order_by(Anime.title_relevance(q))
         if tool_input.get("genre"):
             query = query.join(anime_genres).join(Genre).filter(Genre.name == tool_input["genre"])
         if tool_input.get("min_score"):
@@ -162,7 +162,7 @@ def execute_tool(tool_name, tool_input, user_id=None):
         if sort == "year":
             query = query.order_by(Anime.year.desc().nullslast())
         elif sort == "popularity":
-            query = query.order_by(Anime.api_score.desc().nullslast())
+            query = query.order_by(Anime.popularity.desc().nullslast(), Anime.id)
         else:
             query = query.order_by(Anime.api_score.desc().nullslast())
 
