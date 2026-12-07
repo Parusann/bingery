@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
+import sys
 
 
 OLLAMA_PORT = 11434
@@ -15,6 +16,15 @@ MAX_BODY = 2 * 1024 * 1024
 
 class ChatHandler(BaseHTTPRequestHandler):
     timeout = 30
+
+    def log_message(self, format, *args):
+        # The relay outlives its launcher. A closed Windows console pipe
+        # must not interrupt send_response before it writes the HTTP headers.
+        if sys.stderr is not None:
+            try:
+                super().log_message(format, *args)
+            except (OSError, ValueError):
+                pass
 
     def reject(self, status, message):
         payload = json.dumps({"error": message}).encode()

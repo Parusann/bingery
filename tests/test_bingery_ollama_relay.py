@@ -100,6 +100,17 @@ def test_relay_preserves_upstream_status_and_tool_payload(tunnel):
     assert requests == [("/api/chat", None, data)]
 
 
+def test_relay_serves_requests_after_the_launch_console_closes(tunnel, monkeypatch):
+    client, _, _, _ = tunnel
+
+    def closed_console(*args):
+        raise BrokenPipeError("the launching console has closed")
+
+    monkeypatch.setattr(BaseHTTPRequestHandler, "log_message", closed_console)
+    client.request("POST", "/api/chat", "{}")
+    assert client.getresponse().status == 401
+
+
 def test_relay_forwards_stream_chunks_as_they_arrive(tunnel):
     client, headers, _, finish_stream = tunnel
     client.request("POST", "/api/chat", '{"model":"bingery-test","stream":true}', headers)
