@@ -376,6 +376,35 @@ def test_ingest_refreshes_own_rows_only_when_date_moves(app):
     assert s3["written"] == 1
 
 
+def test_disputed_dub_time_stays_withdrawn_after_a_timely_feed_correction(app):
+    from datetime import datetime
+    from scripts.apply_season_review import run
+
+    with app.app_context():
+        anime = Anime(title="Disputed dub date", anilist_id=900111)
+        db.session.add(anime)
+        db.session.flush()
+        episode = Episode(anime_id=anime.id, episode_number=5, air_date_sub=datetime(2026, 10, 30),
+                          air_date_dub=datetime(2026, 11, 6, 8), dub_source="animeschedule")
+        db.session.add(episode)
+        db.session.commit()
+        review = {"events": [], "holds": [{
+            "anime_id": anime.id, "anilist_id": anime.anilist_id, "episode": 5, "track": "dub",
+            "at": "2026-11-06T08:00:00Z", "url": "https://example.com/episode",
+        }]}
+        run(db.session.connection().connection, review, {"facts": [], "missing": [], "announcements": []}, {})
+        db.session.commit()
+        assert episode.air_date_dub is None and episode.air_date_sub == datetime(2026, 10, 30)
+
+        def ingest(at):
+            return ingest_payload(json.dumps([{"title": anime.title, "episodeNumber": 5, "episodeDate": at}]))
+
+        assert ingest("2026-11-06T08:00:00Z")["written"] == 0
+        assert ingest("2026-12-18T14:00:00Z")["written"] == 1
+        assert ingest("2026-11-06T08:00:00Z")["written"] == 0
+        assert episode.air_date_dub == datetime(2026, 12, 18, 14)
+
+
 def test_ingest_never_touches_research_or_user_rows(app):
     from datetime import datetime as dt
 

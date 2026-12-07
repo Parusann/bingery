@@ -186,8 +186,11 @@ def run(db, review, facts, decisions):
             (edition[0], item["episode"], item["date"], item["url"]),
         )
     for held in review.get("holds", []):
-        if held["track"] != "sub":
+        track = held["track"]
+        if track not in ("sub", "dub") or urlsplit(held["url"]).scheme != "https":
             raise ValueError("Unsupported held track")
+        date_col, src_col = "air_date_" + track, track + "_source"
+        feed = "anilist" if track == "sub" else "animeschedule"
         aid, n = held["anime_id"], held["episode"]
         ident = db.execute("select anilist_id from anime where id=?", (aid,)).fetchone()
         if not ident or ident[0] != held["anilist_id"]:
@@ -198,22 +201,22 @@ def run(db, review, facts, decisions):
             .replace(tzinfo=None)
         )
         row = db.execute(
-            "select air_date_sub,sub_source from episode where anime_id=? and episode_number=?",
+            f"select {date_col},{src_col} from episode where anime_id=? and episode_number=?",
             (aid, n),
         ).fetchone()
         if not row:
             db.execute(
-                "insert into episode(anime_id,episode_number,sub_source,created_at,updated_at) values(?,?,'research_hold',?,?)",
+                f"insert into episode(anime_id,episode_number,{src_col},created_at,updated_at) values(?,?,'research_hold',?,?)",
                 (aid, n, now, now),
             )
-        elif row[1] in ("anilist", None) and (not row[0] or stamp(row[0]) == at):
+        elif row[1] in (feed, None) and (not row[0] or stamp(row[0]) == at):
             db.execute(
-                "update episode set air_date_sub=NULL,sub_source='research_hold',updated_at=? where anime_id=? and episode_number=?",
+                f"update episode set {date_col}=NULL,{src_col}='research_hold',updated_at=? where anime_id=? and episode_number=?",
                 (now, aid, n),
             )
         elif row[1] != "research_hold":
             continue
-        save_evidence(db, aid, n, "sub", at, "research_hold", held["url"])
+        save_evidence(db, aid, n, track, at, "research_hold", held["url"])
         counts["placeholders_withheld"] += 1
     for fact in review["events"]:
         k = fact["track"]
@@ -273,7 +276,7 @@ def run(db, review, facts, decisions):
         if (
             old
             and old[1] == "research_hold"
-            and source not in ("official_sub", "official_broadcast", "english_sub")
+            and source not in ("official_sub", "official_broadcast", "english_sub", "research")
         ):
             counts["protected_source"] += 1
             continue

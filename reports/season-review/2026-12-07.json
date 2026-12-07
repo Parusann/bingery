@@ -1,5 +1,17 @@
 {
   "events": [],
+  "holds": [
+    {
+      "anime_id": 14670,
+      "anilist_id": 204650,
+      "episode": 5,
+      "track": "dub",
+      "at": "2026-11-06T08:00:00Z",
+      "url": "https://www.crunchyroll.com/watch/GE00390550JAJP/new-blood",
+      "additional_source": "https://tv.apple.com/us/episode/new-blood/umc.cmc.3iq4diikuub2a87wylo1sray7",
+      "reason": "Licensed episode listings and the December 5 audio check do not support the timetable's November 6 English dub timestamp. The North American English release date is unconfirmed."
+    }
+  ],
   "dub_projection_holds": [
     {
       "anilist_id": 235,

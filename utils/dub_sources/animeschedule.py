@@ -206,7 +206,7 @@ def ingest_payload(
     """
     from collections import namedtuple
 
-    from models import db, Anime, Episode
+    from models import db, Anime, Episode, ScheduleEvidence
     from seed_dub_schedule import SYNTHETIC_TAG
 
     summary = IngestSummary(dry_run=dry_run)
@@ -228,6 +228,11 @@ def ingest_payload(
             Anime.id, Anime.title, Anime.title_english, Anime.status, Anime.year
         ).all()
     ]
+    withdrawn = {
+        (aid, number, air_at) for aid, number, air_at in
+        db.session.query(ScheduleEvidence.anime_id, ScheduleEvidence.episode_number, ScheduleEvidence.air_at)
+        .filter_by(track="dub", source="research_hold")
+    }
     for entry in entries:
         if entry.episode_number is None:
             summary.skipped_no_episode_number += 1
@@ -243,6 +248,9 @@ def ingest_payload(
             )
             continue
         summary.matched += 1
+        if (anime.id, entry.episode_number, entry.air_date.replace(tzinfo=None)) in withdrawn:
+            summary.skipped_already_filled += 1
+            continue
 
         ep = (
             Episode.query
