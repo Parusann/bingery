@@ -292,23 +292,26 @@ def run(db, review, facts, decisions):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    for name in ("database", "review", "facts", "decisions"):
-        p.add_argument(name, type=Path)
+    p.add_argument("database", type=Path)
+    p.add_argument("review", type=Path)
+    p.add_argument("facts", type=Path, nargs="?")
+    p.add_argument("decisions", type=Path, nargs="?")
     p.add_argument("--apply", action="store_true")
     args = p.parse_args()
     if not args.database.is_file():
         p.error("Existing database required")
+    if bool(args.facts) != bool(args.decisions):
+        p.error("Supply both facts and decisions for a full season review.")
+    review = json.loads(args.review.read_text(encoding="utf8"))
+    facts = (json.loads(args.facts.read_text(encoding="utf8")) if args.facts
+             else {"facts": [], "missing": [], "announcements": []})
+    decisions = (json.loads(args.decisions.read_text(encoding="utf8")) if args.decisions
+                 else review.get("decisions", {}))
     db = sqlite3.connect(args.database, timeout=50)
     db.execute("pragma foreign_keys=on")
     try:
         db.execute("begin immediate")
-        result = run(
-            db,
-            *(
-                json.loads(f.read_text(encoding="utf8"))
-                for f in [args.review, args.facts, args.decisions]
-            ),
-        )
+        result = run(db, review, facts, decisions)
         if args.apply:
             db.commit()
         else:

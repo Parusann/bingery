@@ -1,0 +1,110 @@
+{
+  "events": [
+    {
+      "anilist_id": 217787,
+      "episode": 5,
+      "track": "sub",
+      "at": "2026-11-08T10:00:00+09:00",
+      "source": "official_broadcast",
+      "url": "https://ppp-anime.jp/onair/",
+      "anime_id": 14912,
+      "mal_id": 64211,
+      "previous": "2026-11-01T01:00:00",
+      "previous_source": "anilist"
+    },
+    {
+      "anilist_id": 217787,
+      "episode": 6,
+      "track": "sub",
+      "at": "2026-11-15T10:00:00+09:00",
+      "source": "official_broadcast",
+      "url": "https://ppp-anime.jp/special/campaign/",
+      "anime_id": 14912,
+      "mal_id": 64211,
+      "previous": "2026-11-08T01:00:00",
+      "previous_source": "anilist"
+    },
+    {
+      "anilist_id": 217787,
+      "episode": 7,
+      "track": "sub",
+      "at": "2026-11-22T10:00:00+09:00",
+      "source": "official_broadcast",
+      "url": "https://www.youtube.com/watch?v=dyo-iTZeuDg",
+      "anime_id": 14912,
+      "mal_id": 64211,
+      "previous": "2026-11-15T01:00:00",
+      "previous_source": "anilist"
+    },
+    {
+      "anilist_id": 217787,
+      "episode": 8,
+      "track": "sub",
+      "at": "2026-11-29T10:00:00+09:00",
+      "source": "official_broadcast",
+      "url": "https://www.youtube.com/watch?v=HXbgutpPEdo",
+      "anime_id": 14912,
+      "mal_id": 64211,
+      "previous": "2026-11-22T01:00:00",
+      "previous_source": "anilist"
+    },
+    {
+      "anilist_id": 217787,
+      "episode": 9,
+      "track": "sub",
+      "at": "2026-12-06T10:00:00+09:00",
+      "source": "official_broadcast",
+      "url": "https://www.tv-asahi.co.jp/pr/contents/20261206_01542.html",
+      "anime_id": 14912,
+      "mal_id": 64211,
+      "previous": "2026-11-29T01:00:00",
+      "previous_source": "anilist"
+    },
+    {
+      "anilist_id": 217787,
+      "episode": 10,
+      "track": "sub",
+      "at": "2026-12-13T10:00:00+09:00",
+      "source": "official_broadcast",
+      "url": "https://www.tv-asahi.co.jp/pr/contents/20261213_03334.html",
+      "anime_id": 14912,
+      "mal_id": 64211,
+      "previous": "2026-12-06T01:00:00",
+      "previous_source": "anilist"
+    }
+  ],
+  "holds": [
+    {
+      "anime_id": 14912,
+      "anilist_id": 217787,
+      "episode": 11,
+      "track": "sub",
+      "at": "2026-12-13T01:00:00+00:00",
+      "url": "https://www.tv-asahi.co.jp/pr/contents/20261213_03334.html"
+    },
+    {
+      "anime_id": 14912,
+      "anilist_id": 217787,
+      "episode": 12,
+      "track": "sub",
+      "at": "2026-12-20T01:00:00+00:00",
+      "url": "https://www.tv-asahi.co.jp/pr/contents/20261213_03334.html"
+    }
+  ],
+  "decisions": {
+    "date_only_episodes": [
+      {
+        "anilist_id": 217787,
+        "episode": 11,
+        "date": "2026-12-20",
+        "url": "https://anime-airtime-tracker.vercel.app/titles/8075"
+      },
+      {
+        "anilist_id": 217787,
+        "episode": 12,
+        "date": "2026-12-27",
+        "url": "https://anime-airtime-tracker.vercel.app/titles/8075"
+      }
+    ]
+  }
+}

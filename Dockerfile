@@ -44,6 +44,7 @@ COPY sync_anilist.py sync_dub_animeschedule.py sync_dub_crunchyroll.py ./
 COPY audit_schedule.py ./
 COPY scripts/backfill_catalog.py scripts/apply_catalog_details.py scripts/apply_catalog_editorial.py scripts/apply_season_review.py scripts/contribution_counts.py scripts/schedule_snapshot.py ./scripts/
 COPY reports/catalog-editorial/ ./reports/catalog-editorial/
+COPY reports/season-review/*.json ./reports/season-review/
 COPY migrate_watchlist.py ./
 
 # Copy built frontend from stage 1 — app.py serves /frontend/dist if present.
