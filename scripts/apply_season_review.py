@@ -26,6 +26,39 @@ def save_evidence(db, aid, episode, track, at, source, url):
 def run(db, review, facts, decisions):
     counts = Counter()
     now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(" ")
+    for hold in review.get("dub_projection_holds", []):
+        first, last = hold["first_episode"], hold["last_episode"]
+        url = hold["source_url"]
+        if first < 1 or (last is not None and last < first) or urlsplit(url).scheme != "https":
+            raise ValueError("Invalid dub projection hold")
+        edition = db.execute(
+            "select id from anime where anilist_id=? and mal_id=?",
+            (hold["anilist_id"], hold["mal_id"]),
+        ).fetchone()
+        if not edition:
+            raise ValueError("Dub projection hold edition changed")
+        args = (edition[0], first, last, url)
+        counts["dub_projection_holds_added"] += db.execute(
+            """insert into dub_projection_hold(anime_id,first_episode,last_episode,source_url)
+               values(?,?,?,?) on conflict(anime_id,first_episode) do nothing""", args,
+        ).rowcount
+        existing = db.execute(
+            "select last_episode,source_url from dub_projection_hold where anime_id=? and first_episode=?",
+            args[:2],
+        ).fetchone()
+        if tuple(existing) != (last, url):
+            if hold.get("previous") != {"last_episode": existing[0], "source_url": existing[1]}:
+                raise ValueError("Dub projection hold differs from an existing review")
+            db.execute(
+                "update dub_projection_hold set last_episode=?,source_url=? where anime_id=? and first_episode=?",
+                (last, url, edition[0], first),
+            )
+            counts["dub_projection_holds_revised"] += 1
+        counts["dub_projections_withheld"] += db.execute(
+            """update episode set air_date_dub=null,dub_source=null,updated_at=?
+               where anime_id=? and episode_number>=? and (? is null or episode_number<=?)
+               and dub_source='synthetic_lag_8w'""", (now, edition[0], first, last, last),
+        ).rowcount
     largest = {}
     for r in [*review["events"], *review.get("holds", [])]:
         largest[r["anime_id"]] = max(largest.get(r["anime_id"], 0), r["episode"])

@@ -1,0 +1,23 @@
+{
+  "events": [],
+  "dub_projection_holds": [
+    {
+      "anilist_id": 235,
+      "mal_id": 235,
+      "first_episode": 1216,
+      "last_episode": null,
+      "source_url": "https://tmsanime.com/news/detective-conan-coming-to-crunchyroll-netflix",
+      "episode_source_url": "https://tmsanime.com/news/detectiveconan-episode-1222",
+      "reason": "TMS releases curated English-dub selections. Its weekly simulcast announcement does not establish an English-audio release for the same episode. Earlier RSS entries produced a zero-day projection."
+    },
+    {
+      "anilist_id": 204650,
+      "mal_id": 63181,
+      "first_episode": 6,
+      "last_episode": 12,
+      "source_url": "https://dubmorrow.com/dub/tougen-anki-nikko-kegon-falls-arc/",
+      "episode_source_url": "https://www.crunchyroll.com/watch/GE00390550JAJP/new-blood",
+      "reason": "The December 5 episode check found no English audio for episode 5 on Crunchyroll. Hold the projected Sunday releases through the end of this cour. The reported November 6 episode 5 date conflicts with the platform check and needs territory-specific confirmation."
+    }
+  ]
+}

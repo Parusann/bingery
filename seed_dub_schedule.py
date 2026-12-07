@@ -71,7 +71,7 @@ def main(argv: list | None = None) -> int:
     args = parser.parse_args(argv)
 
     from app import app
-    from models import db, Anime, Episode
+    from models import db, Anime, DubProjectionHold, Episode
 
     with app.app_context():
         # ── Reset path ───────────────────────────────────────────────
@@ -215,6 +215,12 @@ def main(argv: list | None = None) -> int:
             Episode.anime_id.in_(anime_ids),
             Episode.air_date_sub.isnot(None),
             or_(Episode.dub_source.is_(None), Episode.dub_source == SYNTHETIC_TAG),
+            ~exists().where(
+                (DubProjectionHold.anime_id == Episode.anime_id)
+                & (DubProjectionHold.first_episode <= Episode.episode_number)
+                & or_(DubProjectionHold.last_episode.is_(None),
+                      DubProjectionHold.last_episode >= Episode.episode_number)
+            ),
         ]
         if not args.overwrite:
             eligible_clauses.append(Episode.air_date_dub.is_(None))

@@ -79,6 +79,44 @@ def test_seeder_skips_shows_with_no_dub_evidence():
         assert ep.dub_source is None
 
 
+def test_review_withdraws_only_estimates_and_honors_a_resumed_dub():
+    from app import app as seeder_app
+    from scripts.apply_season_review import run
+
+    with seeder_app.app_context():
+        a = Anime(title="Reviewed dub season DUBTEST", mal_id=900002, anilist_id=900002,
+                  status="Currently Airing", api_score=9)
+        db.session.add(a)
+        db.session.flush()
+        aid = a.id
+        when = datetime(2026, 12, 1)
+        for number, source in enumerate(["research", SYNTHETIC_TAG, "animeschedule", None], 1):
+            db.session.add(Episode(anime_id=aid, episode_number=number, air_date_sub=when,
+                                   air_date_dub=when if source else None, dub_source=source))
+        db.session.commit()
+        hold = {"anilist_id": 900002, "mal_id": 900002, "first_episode": 2,
+                "last_episode": None, "source_url": "https://example.com/release"}
+
+        def apply_hold():
+            changes = run(db.session.connection().connection, {"events": [], "dub_projection_holds": [hold]},
+                          {"facts": [], "missing": [], "announcements": []}, {})
+            db.session.commit()
+            return changes
+
+        assert apply_hold()["dub_projections_withheld"] == 1
+        assert apply_hold()["dub_projections_withheld"] == 0
+        main(["--overwrite"])
+        def statuses():
+            return list(db.session.query(Episode.dub_source, Episode.air_date_sub)
+                        .filter_by(anime_id=aid).order_by(Episode.episode_number))
+
+        assert statuses() == [(source, when) for source in ("research", None, "animeschedule", None)]
+        hold.update(previous={"last_episode": None, "source_url": hold["source_url"]}, last_episode=3)
+        assert apply_hold()["dub_projection_holds_revised"] == 1
+        main([])
+        assert statuses()[-1] == (SYNTHETIC_TAG, when)
+
+
 def test_seeder_never_projects_past_episode_count():
     # Episode rows numbered beyond Anime.episodes are ghosts (season splits,
     # stale schedules); the seeder must not fabricate dub dates for them.

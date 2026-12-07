@@ -106,6 +106,13 @@ class ScheduleEvidence(db.Model):
     url = db.Column(db.Text, nullable=False)
 
 
+class DubProjectionHold(db.Model):
+    anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
+    first_episode = db.Column(db.Integer, primary_key=True)
+    last_episode = db.Column(db.Integer)
+    source_url = db.Column(db.Text, nullable=False)
+
+
 class EpisodeAnnouncement(db.Model):
     anime_id = db.Column(db.Integer, db.ForeignKey("anime.id"), primary_key=True)
     episode_number = db.Column(db.Integer, primary_key=True)

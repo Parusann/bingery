@@ -32,6 +32,8 @@ python scripts/review_season.py --catalog baseline.gz --timetables timetables.js
 
 ## Apply and verify
 
+When an English dub pauses or a distributor releases only selected episodes, record the affected edition and episode range in `dub_projection_holds`. Include the publisher or episode-level evidence. The December 7 review shows both a finite pause and an open-ended selection. This withdraws synthetic times in that range and keeps sourced releases eligible. When a distributor announces a new cadence, revise the end of the range and include its former `last_episode` and `source_url` under `previous`.
+
 Use an existing volume snapshot or make a fresh snapshot for the release. Upload the reviewed manifest, facts and decisions to the database host. The preview runs the same writes within a rolled-back transaction. The importer compares the reviewed baseline with the current row and keeps concurrent changes and stronger evidence.
 
 ```sh
