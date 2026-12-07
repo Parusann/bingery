@@ -229,9 +229,8 @@ def franchise_anilist_ids(seed, allow_network: bool = True) -> set[int]:
     """AniList ids in the seed's franchise via the relations BFS.
 
     allow_network=False walks only the already-cached relations graph —
-    page surfaces (/similar, For You) must never block on AniList; the
-    /related call on the same detail page warms this cache. The chat tool
-    uses allow_network=True where a few seconds of accuracy is worth it.
+    interactive recommendations must never block on AniList. The /related
+    call on the detail page warms this cache.
     Empty set on any failure — callers also apply the title_root guard.
     """
     if not getattr(seed, "anilist_id", None):
@@ -301,7 +300,7 @@ def similar_to(
     (rec_signals score), minus anything the user rated or has on the
     watchlist in any status except plan_to_watch.
     franchise_network: pass True only where blocking on AniList is
-    acceptable (the chat tool); page surfaces stay cache-only.
+    acceptable. Interactive surfaces stay cache-only.
     """
     from sqlalchemy.orm import load_only, selectinload
 

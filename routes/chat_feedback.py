@@ -23,7 +23,7 @@ def _serializer() -> URLSafeSerializer:
     return URLSafeSerializer(current_app.secret_key, salt="bingery-guide-feedback-v1")
 
 
-def issue_feedback_token(user_id: int | None, prompt: str, reply: dict, provider: AIProvider, started=None) -> str:
+def issue_feedback_token(user_id: int | None, prompt: str, reply: dict, provider: AIProvider | None, started=None) -> str:
     # A guest can rate this one reply by presenting its receipt. Account
     # receipts also require that user's JWT. Only rendered content goes into
     # the receipt, never the internal system prompt, tool calls or history.
@@ -31,7 +31,7 @@ def issue_feedback_token(user_id: int | None, prompt: str, reply: dict, provider
     receipt = {
         "response_id": reply["response_id"],
         "user_id": user_id,
-        "provider": get_provider_name(),
+        "provider": get_provider_name() if provider is not None else "catalog",
         "model": model if isinstance(model, str) else None,
         "prompt": prompt,
         "response": reply["response"],

@@ -194,6 +194,37 @@ def test_reference_uses_longest_catalog_alias_and_survives_a_refinement(time_tra
     assert comparison_reference("Tell me about Steins;Gate", []) is None
 
 
+@pytest.mark.parametrize("provider_failure", ["offline", "loop_limit"])
+def test_comparison_with_followup_question_has_rateable_catalog_fallback(
+    client, time_travel_catalog, monkeypatch, provider_failure
+):
+    from routes.chat_feedback import _serializer
+    from utils.ai_provider import ProviderUnavailableError
+
+    seed, pick = time_travel_catalog
+    provider = Mock(model="similarity-test")
+    if provider_failure == "offline":
+        provider.chat.side_effect = ProviderUnavailableError("model unavailable")
+    else:
+        provider.chat.return_value = AIResponse(tool_calls=[
+            ToolCall(id="another-tool", name="get_user_taste_profile", arguments={})
+        ])
+    monkeypatch.setattr("routes.chatbot.get_provider", lambda: provider)
+
+    result = client.post("/api/chat/message", json={
+        "message": "I want something like Steins Gate. What anime should I watch next?"
+    })
+    assert result.status_code == 200
+    reply = result.get_json()
+    assert reply["stop_reason"] == "catalog_fallback"
+    assert reply["seed_anime"]["id"] == seed
+    assert [card["id"] for card in reply["suggested_anime"]] == [pick]
+    assert "Bingery catalog" in reply["response"]
+    receipt = _serializer().loads(reply["feedback_token"])
+    assert receipt["provider"] == "catalog"
+    assert receipt["model"] is None
+
+
 def test_empty_similarity_results_never_turn_the_reference_into_a_pick(client, time_travel_catalog, monkeypatch):
     seed, _ = time_travel_catalog
     monkeypatch.setattr("routes.chatbot.execute_tool", lambda *args: json.dumps({

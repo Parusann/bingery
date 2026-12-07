@@ -257,6 +257,13 @@ def chat_message():
         similarity = json.loads(original_result)
         system += "\n\n# Similarity lookup for this request\n" + original_result
 
+    wants_one = re.search(r"\b(?:one (?:anime|show|series|movie|pick)|just one)\b", user_msg, re.I)
+
+    def finish_reply(reply, source):
+        reply["response_id"] = uuid4().hex
+        reply["feedback_token"] = issue_feedback_token(user_id, user_msg, reply, source, started)
+        return jsonify(reply)
+
     try:
         for _ in range(MAX_TOOL_LOOPS):
             resp = provider.chat(messages=messages, tools=ALL_TOOLS, system=system)
@@ -299,7 +306,6 @@ def chat_message():
             if seed is not None and similarity is not None and not asks_about_title(user_msg):
                 if visible_anime(seed):
                     seed_anime = anime_card(seed)
-                wants_one = re.search(r"\b(?:one (?:anime|show|series|movie|pick)|just one)\b", user_msg, re.I)
                 options, model_text = _extract_options(resp.text or "")
                 refs, cleaned = grounded_picks(
                     similarity, seed, model_text, already_suggested, limit=1 if wants_one else 3,
@@ -324,19 +330,11 @@ def chat_message():
                 "stop_reason": resp.stop_reason,
             }
             if cleaned or refs or options or seed_anime:
-                reply["response_id"] = uuid4().hex
-                reply["feedback_token"] = issue_feedback_token(user_id, user_msg, reply, provider, started)
+                return finish_reply(reply, provider)
             return jsonify(reply)
 
-        return jsonify({
-            "response": "I kept reaching for tools but never settled. Try asking a narrower question.",
-            "stop_reason": "loop_limit",
-        })
-    except ProviderUnavailableError as exc:
-        # Home PC asleep / cloudflared tunnel down / CF Access rejecting.
-        # Return a friendly 503 so the chat UI can show the offline state
-        # instead of a generic 500.
-        return jsonify({
+    except ProviderUnavailableError:
+        failure = {
             "response": (
                 "The taste guide is offline right now — the home AI box "
                 "looks asleep. Try again in a minute, or browse Discover "
@@ -345,8 +343,27 @@ def chat_message():
             "suggested_anime": [],
             "suggested_actions": [],
             "stop_reason": "provider_unavailable",
-            "error": str(exc),
-        }), 503
+            "error": "The taste guide is offline. Please try again in a minute.",
+        }
+        status = 503
+    else:
+        failure = {
+            "response": "I kept reaching for tools but never settled. Try asking a narrower question.",
+            "stop_reason": "loop_limit",
+        }
+        status = 200
+
+    if reference is not None and similarity:
+        refs, text = grounded_picks(similarity, seed, "", already_suggested, limit=1 if wants_one else 3)
+        if refs:
+            return finish_reply({
+                "response": "These picks come from the Bingery catalog.\n\n" + text,
+                "suggested_anime": refs,
+                "suggested_actions": [],
+                "seed_anime": anime_card(seed) if visible_anime(seed) else None,
+                "stop_reason": "catalog_fallback",
+            }, None)
+    return jsonify(failure), status
 
 
 @chatbot_bp.route("/quick-recommend", methods=["GET"])

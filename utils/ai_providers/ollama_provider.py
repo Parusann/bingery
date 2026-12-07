@@ -93,7 +93,7 @@ class OllamaProvider:
                 json=json_body,
                 headers=self.extra_headers or None,
                 stream=stream,
-                timeout=self.timeout,
+                timeout=(min(5.0, self.timeout), self.timeout),
             )
         except _UNAVAILABLE_EXC as exc:
             raise ProviderUnavailableError(

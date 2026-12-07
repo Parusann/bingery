@@ -24,7 +24,7 @@ def local_reference(text, *, allow_trailing_words=False):
     if allow_trailing_words:
         # Allow "title but shorter" without silently turning an unknown title
         # into a different, shorter one that happens to share its first word.
-        for suffix in re.finditer(r"[,!?]|\s+(?:but|with|without|please|preferably|except|that|and)\b", text[:360], re.I):
+        for suffix in re.finditer(r"[,!?]|\.(?=\s)|\s+(?:but|with|without|please|preferably|except|that|and)\b", text[:360], re.I):
             keys.add(title_key(text[:suffix.start()]))
             spellings.append(text[:suffix.start()].strip())
     for spelling in sorted(set(spellings), key=len, reverse=True):
