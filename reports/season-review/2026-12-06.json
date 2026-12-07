@@ -71,6 +71,45 @@
       "mal_id": 64211,
       "previous": "2026-12-06T01:00:00",
       "previous_source": "anilist"
+    },
+    {
+      "anime_id": 14879,
+      "anilist_id": 216895,
+      "mal_id": 65009,
+      "episode": 10,
+      "track": "dub",
+      "at": "2026-12-31T20:00:00+01:00",
+      "source": "research",
+      "url": "https://www.theouterhaven.net/ankamas-welsh-shedar-will-arrive-worldwide-on-their-youtube-channel/",
+      "time_source": "https://guidactik.com/dofus/codes-welsh-shedar-dofus/",
+      "previous": "2026-12-04T12:25:00",
+      "previous_source": "synthetic_lag_8w"
+    },
+    {
+      "anime_id": 14879,
+      "anilist_id": 216895,
+      "mal_id": 65009,
+      "episode": 11,
+      "track": "dub",
+      "at": "2027-01-07T20:00:00+01:00",
+      "source": "research",
+      "url": "https://www.theouterhaven.net/ankamas-welsh-shedar-will-arrive-worldwide-on-their-youtube-channel/",
+      "time_source": "https://guidactik.com/dofus/codes-welsh-shedar-dofus/",
+      "previous": "2026-12-11T12:25:00",
+      "previous_source": "synthetic_lag_8w"
+    },
+    {
+      "anime_id": 14879,
+      "anilist_id": 216895,
+      "mal_id": 65009,
+      "episode": 12,
+      "track": "dub",
+      "at": "2027-01-14T20:00:00+01:00",
+      "source": "research",
+      "url": "https://www.theouterhaven.net/ankamas-welsh-shedar-will-arrive-worldwide-on-their-youtube-channel/",
+      "time_source": "https://guidactik.com/dofus/codes-welsh-shedar-dofus/",
+      "previous": "2026-12-18T12:25:00",
+      "previous_source": "synthetic_lag_8w"
     }
   ],
   "holds": [
